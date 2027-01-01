@@ -67,6 +67,37 @@ cyl(30,2,2,0,0,0,white);cyl(5,2,.5,17.5,0,0,white);cyl(9,.5,2,-19.5,0,0,white);
 for(const k of[-1,1]){box(5,18,.4,-1,k*9,-.6,grey,k*.42);box(2.5,7,.25,-20,k*3.5,.5,grey,k*.45);cyl(5,1,1.3,2,k*6,-2,dark);box(1,.5,2.5,-2,k*3,-2.8,dark)}
 box(5,.4,7,-20,0,4,C.Color.ROYALBLUE);box(1.5,3,.8,16,0,1.2,dark);box(1,.5,3,12,0,-3,dark);
 return V.scene.primitives.add(new C.Primitive({geometryInstances:g,appearance:new C.PerInstanceColorAppearance({translucent:false}),asynchronous:false}))}
+// 공항 시설: along=활주로 방향 거리, cross=오른쪽 거리(m)
+function airport(a){
+const h=a[3]*R,base=a[4],col=c=>C.Color.fromCssColorString(c);
+const ll=(al,cr)=>[a[2]+(al*Math.sin(h)+cr*Math.cos(h))/(111320*Math.cos(a[1]*R)),a[1]+(al*Math.cos(h)-cr*Math.sin(h))/111320];
+const at=(al,cr,z)=>C.Cartesian3.fromDegrees(...ll(al,cr),base+z);
+const flat=(pts,width,c,z)=>V.entities.add({corridor:{positions:C.Cartesian3.fromDegreesArray(pts.flatMap(p=>ll(...p))),width,material:col(c),zIndex:z,cornerType:C.CornerType.MITERED}});
+const box=(al,cr,z,x,y,zz,c)=>{const p=at(al,cr,z+zz/2);V.entities.add({position:p,orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(h-Math.PI/2,0,0)),box:{dimensions:new C.Cartesian3(x,y,zz),material:col(c)}})};
+const dot=(al,cr,c,size=5)=>V.entities.add({position:at(al,cr,1),point:{pixelSize:size,color:col(c),scaleByDistance:new C.NearFarScalar(100,1.5,8000,.3),distanceDisplayCondition:new C.DistanceDisplayCondition(0,15000)}});
+// 활주로, 유도로, 계류장
+flat([[-L,0],[L,0]],60,'#2f3338',1);
+for(let x=-L+150;x<L-150;x+=75)flat([[x,0],[x+35,0]],1.5,'#ffffff',3);
+for(const e of[-1,1])for(let y=-24;y<=24;y+=6)if(y)flat([[e*(L-50),y],[e*(L-20),y]],3,'#ffffff',3);
+for(const e of[-1,1])for(const y of[-10,10])flat([[e*(L-350),y],[e*(L-300),y]],6,'#ffffff',3);
+flat([[-L,150],[L,150]],30,'#4a4f55',1);
+for(const x of[-L+20,-700,0,700,L-20])flat([[x,0],[x,150]],30,'#4a4f55',1);
+for(const x of[-500,0,500])flat([[x,150],[x,260]],30,'#4a4f55',1);
+flat([[-700,320],[700,320]],180,'#73777c',2);
+flat([[-L,150],[L,150]],.8,'#ffd000',4);
+// 터미널, 관제탑, 격납고
+box(0,480,0,900,70,18,'#d5d9dd');box(0,480,18,920,80,4,'#44586b');box(0,443,6,880,3,8,'#3f7fae');
+box(850,450,0,14,14,60,'#c9c3b5');box(850,450,60,28,28,9,'#1f3c55');box(850,450,69,32,32,2,'#e8e8e8');box(850,450,71,1,1,12,'#d33333');
+for(let i=0;i<4;i++){box(-950-i*130,430,0,90,80,24,'#9aa4ad');box(-950-i*130,389,0,70,2,18,'#5a646e')}
+// 탑승교와 주기 여객기
+for(let x=-360;x<=360;x+=120){box(x+8,411,4,5,70,4,'#8c98a4');box(x+8,380,0,3,3,4,'#555555');
+const pl=makePlane(),p=at(x,352,H);pl.modelMatrix=C.Transforms.headingPitchRollToFixedFrame(p,new C.HeadingPitchRoll(h,0,0))}
+// 조명
+for(let x=-L;x<=L;x+=100){dot(x,-32,'#fff2c0');dot(x,32,'#fff2c0')}
+for(let y=-28;y<=28;y+=8){dot(-L,y,'#33ff66',7);dot(L,y,'#ff3333',7)}
+for(let i=1;i<=12;i++){dot(-L-i*60,0,'#ffffff',7);dot(L+i*60,0,'#ffffff',7)}
+for(let x=-L;x<=L;x+=150)dot(x,167,'#3388ff',4);
+}
 async function elev(a){const p=[C.Cartographic.fromDegrees(a[2],a[1])];await C.sampleTerrainMostDetailed(V.terrainProvider,p);a[4]=p[0].height||0}
 $('go').onclick=async()=>{
 try{
@@ -79,9 +110,7 @@ V.scene.screenSpaceCameraController.enableInputs=false;V.scene.globe.enableLight
 C.createOsmBuildingsAsync().then(b=>V.scene.primitives.add(b));
 plane=makePlane();look();requestAnimationFrame(loop)}
 from=AP[$('from').value];to=AP[$('to').value];
-for(const a of[from,to]){await elev(a);const h=a[3]*R,p=move(a[1],a[2],h,-L),q=move(a[1],a[2],h,L);
-V.entities.add({corridor:{positions:C.Cartesian3.fromDegreesArray([p[1],p[0],q[1],q[0]]),width:60,material:C.Color.fromCssColorString('#333a')}});
-V.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray([p[1],p[0],q[1],q[0]]),width:2,clampToGround:true,material:C.Color.WHITE}})}
+for(const a of[from,to]){await elev(a);if(!a[5]){a[5]=1;airport(a)}}
 const p=move(from[1],from[2],from[3]*R,-L+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
