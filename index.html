@@ -14,10 +14,10 @@ button.on{background:#ffb000;color:#000}
 #hud{top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;right:8px;display:flex;justify-content:space-around;text-align:center}
 #hud b{display:block;font-size:24px}
 #msg{top:calc(env(safe-area-inset-top,0px) + 74px);left:20%;right:20%;text-align:center;color:#ffb000}
-#bar{left:8px;right:90px;bottom:10px;display:flex;flex-wrap:wrap;gap:5px}
-#thr{right:10px;bottom:10px;width:70px;height:260px;text-align:center}
+#bar{left:90px;right:8px;bottom:10px;display:flex;flex-wrap:wrap;gap:5px}
+#thr{left:10px;bottom:10px;width:70px;height:260px;text-align:center}
 #thr input{writing-mode:vertical-lr;direction:rtl;height:220px;background:none}
-#stick{left:10px;bottom:190px;width:150px;height:150px;border-radius:50%;border:2px solid #ffb000}
+#stick{right:10px;bottom:190px;width:150px;height:150px;border-radius:50%;border:2px solid #ffb000}
 #rain{position:fixed;inset:0;pointer-events:none;display:none;opacity:.35;background:repeating-linear-gradient(100deg,transparent 0 23px,#cde 24px 25px);animation:r .25s linear infinite}
 @keyframes r{to{background-position:0 200px}}
 .panel{left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(520px,94%);max-height:85%;overflow:auto}
@@ -26,21 +26,32 @@ button.on{background:#ffb000;color:#000}
 #ver{top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;text-align:center;color:#ffb000;font-weight:700}
 #hud{left:72px!important}
 .g{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%}.g i{width:34px;font-style:normal;color:#ffb000}
+#start{position:fixed;inset:0;z-index:1000;overflow:auto;padding:24px 16px;background:linear-gradient(#0b1d33,#2d6a9f)}
+.home{max-width:460px;margin:auto;display:flex;flex-direction:column;gap:12px;text-align:center}
+.home h1{font-size:40px}.home label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.home select,.home input{flex:1;max-width:300px}.home button{padding:14px;font-size:18px}
+#go{background:#ffb000;color:#000;font-weight:700}#envp{z-index:1001}
 </style></head><body>
 <div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v4.0<br>747</div>
+<div class="p" id="ver">v5.0<br>747</div>
 <div class="p" id="hud"><div>속도 kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div>
 <div class="p" id="stick"></div>
 <div class="p" id="bar">
-<div class="g"><i>메뉴</i><button id="menu">✈️ 공항 선택</button><button id="env">🌦 날씨·시간</button><button id="tilt">📱 기울이기 켜기</button><button id="view">👁 조종석 보기</button><button id="pause">⏸ 일시정지</button><button id="snd">🔊 소리 켬</button></div>
+<div class="g"><i>메뉴</i><button id="menu">🏠 홈</button><button id="env">🌦 날씨·시간</button><button id="tilt">📱 기울이기 켜기</button><button id="view">👁 조종석 보기</button><button id="pause">⏸ 일시정지</button><button id="snd">🔊 소리 켬</button></div>
 <div class="g"><i>조종</i><button id="flap">🪽 플랩 1</button><button id="gear">🛞 기어 내림</button><button id="spoil">🛑 스포일러</button><button id="brk">🅿️ 브레이크</button><button id="rev">↩️ 역추진</button></div>
 <div class="g"><i>자동</i><button id="ap">🤖 오토파일럿</button><button id="land">🛬 자동착륙</button><button id="skip">⏩ 순항 건너뛰기</button></div></div>
 <div class="p" id="thr">추력<input id="t" type="range" min="0" max="100" value="0"></div>
-<div class="p panel" id="start" style="display:block">
+<div id="start" style="display:block"><div class="home">
+<h1>✈️ z2hu Flight</h1><p>보잉 747 · v5.0</p>
+<label>출발 공항<select id="from"></select></label>
+<label>도착 공항<select id="to"></select></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
-<label>출발<select id="from"></select></label><label>도착<select id="to"></select></label>
-<button id="go">비행 시작</button></div>
+<button id="go">🛫 새 비행 시작</button>
+<button id="cont" hidden>▶️ 이어서 비행</button>
+<button id="env2">🌦 날씨·시간 설정</button>
+<p>왼쪽: 추력 · 오른쪽: 조이스틱<br>순항 건너뛰기 → 자동착륙</p>
+<p id="hmsg"></p></div></div>
 <div class="p panel" id="envp">
 <label>현지 시각<input id="hour" type="range" min="0" max="23" value="14"></label>
 <label>안개<input id="fog" type="range" min="0" max="100" value="5"></label>
@@ -57,7 +68,7 @@ for(const a of AP)if(a.length<5)a.push(0,0,1750,1,0,60);
 for(const id of['from','to'])AP.forEach((a,i)=>$(id).add(new Option(a[0],i)));$('to').value=1;
 try{$('tok').value=localStorage.tok||''}catch(e){}
 let T,V,plane,s,from,to,flags={},stick={x:0,y:0},tiltIn={x:0,y:0},tilt0=null,cockpit=false,orb={h:0,p:-.2,d:200},last;
-const say=t=>$('msg').textContent=t,H=5.5;
+const say=t=>$('msg').textContent=$('hmsg').textContent=t,H=5.5;
 // 위치 계산
 function move(la,lo,h,d){return[la+d*Math.cos(h)/111320,lo+d*Math.sin(h)/(111320*Math.cos(la*R))]}
 function rel(a,la,lo){const n=(la-a[1])*111320,e=((lo-a[2]+540)%360-180)*111320*Math.cos(a[1]*R),h=a[3]*R;return{along:n*Math.cos(h)+e*Math.sin(h),cross:e*Math.cos(h)-n*Math.sin(h)}}
@@ -140,6 +151,20 @@ for(const a of near){const q=rel(a,lat*D,lon*D),out=Math.max(Math.abs(q.along)-a
 buf[j*N+i]=v}
 let mask=0;[[0,1,1],[1,1,2],[0,0,4],[1,0,8]].forEach(([cx,cy,bit])=>{if(d.isChildAvailable(x,y,x*2+cx,y*2+cy))mask|=bit});
 return new C.HeightmapTerrainData({buffer:buf,width:N,height:N,childTileMask:mask})})}}
+// [ICAO, 낮은 번호 활주로, 시설 방향, 시설 거리]
+const RW={ICN:['RKSI','15R',1,500],GMP:['RKSS','14L',-1,250],CJU:['RKPC','07',1,250],HND:['RJTT','16R',-1,300],JFK:['KJFK','04L',1,400],LAX:['KLAX','07R',1,300],LHR:['EGLL','09L',1,400],CDG:['LFPG','09L',1,400],DXB:['OMDB','12L',1,300],SIN:['WSSS','02L',1,400],HKG:['VHHH','07R',1,400],SYD:['YSSY','16R',-1,400]};
+let exact=false;
+async function loadRunways(){if(exact)return;
+const res=await fetch('https://davidmegginson.github.io/ourairports-data/runways.csv');if(!res.ok)throw 0;
+const ids=Object.values(RW).map(v=>'"'+v[0]+'"'),lines=(await res.text()).split('\n');
+const cells=l=>(l.match(/("[^"]*"|[^,]*)(,|$)/g)||[]).map(v=>v.replace(/,$/,'').replace(/"/g,''));
+const head=cells(lines[0].trim()),rows=lines.filter(l=>ids.some(i=>l.includes(i))).map(l=>Object.fromEntries(cells(l.trim()).map((v,i)=>[head[i],v])));
+for(const a of AP){const code=a[0].split(' ').pop(),cfg=RW[code];if(!cfg||a[5])continue;
+const list=rows.filter(r=>r.airport_ident==cfg[0]&&r.closed!='1'&&r.le_latitude_deg&&r.he_latitude_deg).sort((x,y)=>y.length_ft-x.length_ft);
+const r=list.find(r=>r.le_ident==cfg[1])||list[0];if(!r)continue;
+const m=rw('',+r.le_latitude_deg,+r.le_longitude_deg,+r.he_latitude_deg,+r.he_longitude_deg,cfg[2],cfg[3],Math.max(45,r.width_ft*.3048||45));
+for(const i of[1,2,3,6,7,8,9])a[i]=m[i];a[10]=r.le_ident+'/'+r.he_ident}
+exact=true}
 async function elev(a){const p=[C.Cartographic.fromDegrees(a[2],a[1])];await C.sampleTerrainMostDetailed(T,p);a[4]=p[0].height||0}
 $('go').onclick=async()=>{
 audioStart();prev={};
@@ -147,6 +172,7 @@ try{
 C.Ion.defaultAccessToken=$('tok').value.trim();try{localStorage.tok=C.Ion.defaultAccessToken}catch(e){}
 say('지형을 불러오는 중');
 from=AP[$('from').value];to=AP[$('to').value];
+let ok=true;try{await loadRunways()}catch(e){ok=false}
 if(!T){T=await C.createWorldTerrainAsync();flatten(T)}
 for(const a of[from,to]){if(!flats.has(a)){await elev(a);flats.add(a)}}
 if(!V){
@@ -158,7 +184,7 @@ for(const a of[from,to]){if(!a[5]){a[5]=1;airport(a)}}
 const p=move(from[1],from[2],from[3]*R,-from[6]+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
-say('브레이크 해제 상태입니다. 추력을 올리고 150kt에서 기수를 드세요')
+say(ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 150kt에서 기수를 드세요`:'활주로 데이터를 못 받아 근사 좌표를 사용합니다')
 }catch(e){say('불러오기 실패: 토큰과 Allowed URLs를 확인하세요')}};
 function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='🪽 플랩 '+flags.flap;$('gear').textContent=flags.gear?'🛞 기어 내림':'🛞 기어 올림'}
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
@@ -167,7 +193,9 @@ if(k=='land'&&flags.land){if(route(to).d>30000){flags.land=false;say('목적지 
 $('flap').onclick=()=>{if(s){flags.flap=(flags.flap+1)%3;ui()}};
 $('gear').onclick=()=>{if(s&&s.air){flags.gear=!flags.gear;ui()}};
 $('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?0:-.2;$('view').textContent=cockpit?'👁 외부 보기':'👁 조종석 보기'};
-$('menu').onclick=()=>$('start').style.display='block';
+$('menu').onclick=()=>{$('start').style.display='block';$('cont').hidden=!s;$('hmsg').textContent=''};
+$('cont').onclick=()=>$('start').style.display='none';
+$('env2').onclick=()=>$('envp').style.display='block';
 $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇 소리 끔':'🔊 소리 켬'};
 $('env').onclick=()=>$('envp').style.display='block';$('close').onclick=()=>$('envp').style.display='none';
 $('rainb').onclick=()=>$('rain').style.display=$('rain').style.display=='block'?'none':'block';
@@ -201,7 +229,7 @@ function chain(src,type,freq){const f=au.createBiquadFilter(),g=au.createGain();
 function audioStart(){if(au){au.resume();return}const A=window.AudioContext||window.webkitAudioContext;if(!A)return;au=new A();
 const o=au.createOscillator();o.type='sawtooth';au.whine=chain(o,'lowpass',900);au.roar=chain(noise(),'lowpass',300);au.wind=chain(noise(),'bandpass',900);au.roll=chain(noise(),'lowpass',120)}
 function beep(freq,dur,vol){if(!au||mute)return;const o=au.createOscillator(),g=au.createGain();o.frequency.value=freq;g.gain.setValueAtTime(vol,au.currentTime);g.gain.exponentialRampToValueAtTime(.001,au.currentTime+dur);o.connect(g).connect(au.destination);o.start();o.stop(au.currentTime+dur)}
-function sound(){if(!au)return;const on=!mute&&!flags.pause&&!s.dead,t=au.currentTime,thr=$('t').value/100,set=(p,v)=>p.setTargetAtTime(v,t,.15);
+function sound(){if(!au)return;const on=!mute&&!flags.pause&&!s.dead&&$('start').style.display=='none',t=au.currentTime,thr=$('t').value/100,set=(p,v)=>p.setTargetAtTime(v,t,.15);
 set(au.whine.g.gain,on?.015+thr*.04:0);set(au.whine.src.frequency,70+thr*190);set(au.roar.g.gain,on?.08+thr*.45:0);set(au.roar.f.frequency,200+thr*900);
 set(au.wind.g.gain,on?Math.min(.25,s.v*s.v/160000):0);set(au.roll.g.gain,on&&!s.air?Math.min(.7,s.v/80):0);
 if(on&&s.air&&s.v<[75,65,58][flags.flap]*1.08&&t-(prev.stall||0)>.35){prev.stall=t;beep(880,.2,.25)}
@@ -256,5 +284,5 @@ cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5),orientati
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
 $('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0)}
-function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause)step(dt);draw();sound()}requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();sound()}requestAnimationFrame(loop)}
 </script></body></html>
