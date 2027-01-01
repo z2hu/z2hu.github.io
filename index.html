@@ -14,24 +14,28 @@ button.on{background:#ffb000;color:#000}
 #hud{top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;right:8px;display:flex;justify-content:space-around;text-align:center}
 #hud b{display:block;font-size:24px}
 #msg{top:calc(env(safe-area-inset-top,0px) + 74px);left:20%;right:20%;text-align:center;color:#ffb000}
-#bar{left:96px;right:200px;bottom:10px;display:flex;flex-wrap:wrap;gap:5px}
+#bar{left:8px;right:90px;bottom:10px;display:flex;flex-wrap:wrap;gap:5px}
 #thr{right:10px;bottom:10px;width:70px;height:260px;text-align:center}
 #thr input{writing-mode:vertical-lr;direction:rtl;height:220px;background:none}
-#stick{left:10px;bottom:150px;width:150px;height:150px;border-radius:50%;border:2px solid #ffb000}
+#stick{left:10px;bottom:190px;width:150px;height:150px;border-radius:50%;border:2px solid #ffb000}
 #rain{position:fixed;inset:0;pointer-events:none;display:none;opacity:.35;background:repeating-linear-gradient(100deg,transparent 0 23px,#cde 24px 25px);animation:r .25s linear infinite}
 @keyframes r{to{background-position:0 200px}}
 .panel{left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(520px,94%);max-height:85%;overflow:auto}
 .panel label{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:8px}
 .panel input{flex:1;max-width:300px}
+#ver{top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;text-align:center;color:#ffb000;font-weight:700}
+#hud{left:72px!important}
+.g{display:flex;flex-wrap:wrap;gap:4px;align-items:center;width:100%}.g i{width:34px;font-style:normal;color:#ffb000}
 </style></head><body>
 <div id="c"></div><div id="rain"></div>
+<div class="p" id="ver">v3.0<br>747</div>
 <div class="p" id="hud"><div>속도 kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div>
 <div class="p" id="stick"></div>
 <div class="p" id="bar">
-<button id="menu">비행 설정</button><button id="env">환경</button><button id="tilt">기울이기 켜기</button><button id="view">조종석</button>
-<button id="flap">플랩 1</button><button id="gear">기어 내림</button><button id="spoil">스포일러</button><button id="brk">브레이크</button><button id="rev">역추진</button>
-<button id="ap">오토파일럿</button><button id="land">자동착륙</button><button id="skip">순항 건너뛰기</button><button id="pause">일시정지</button></div>
+<div class="g"><i>메뉴</i><button id="menu">✈️ 공항 선택</button><button id="env">🌦 날씨·시간</button><button id="tilt">📱 기울이기 켜기</button><button id="view">👁 조종석 보기</button><button id="pause">⏸ 일시정지</button></div>
+<div class="g"><i>조종</i><button id="flap">🪽 플랩 1</button><button id="gear">🛞 기어 내림</button><button id="spoil">🛑 스포일러</button><button id="brk">🅿️ 브레이크</button><button id="rev">↩️ 역추진</button></div>
+<div class="g"><i>자동</i><button id="ap">🤖 오토파일럿</button><button id="land">🛬 자동착륙</button><button id="skip">⏩ 순항 건너뛰기</button></div></div>
 <div class="p" id="thr">추력<input id="t" type="range" min="0" max="100" value="0"></div>
 <div class="p panel" id="start" style="display:block">
 <label>Cesium 토큰<input id="tok" type="password"></label>
@@ -47,11 +51,13 @@ button.on{background:#ffb000;color:#000}
 <script>
 const $=id=>document.getElementById(id),C=Cesium,R=Math.PI/180,clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
 // 이름, 위도, 경도, 활주로 진방위 (위치는 근삿값)
-const AP=[['인천 ICN',37.4565,126.4300,144],['제주 CJU',33.511,126.493,62],['도쿄 하네다 HND',35.549,139.78,330],['뉴욕 JFK',40.643,-73.782,31],['로스앤젤레스 LAX',33.942,-118.408,263],['런던 LHR',51.4706,-.4619,270],['파리 CDG',49.0097,2.5479,86],['두바이 DXB',25.2528,55.3644,301],['싱가포르 SIN',1.3592,103.9894,23],['홍콩 HKG',22.3089,113.9146,71],['시드니 SYD',-33.9461,151.1772,167]];
+function rw(name,a,b,c,d,side,off,w){const n=(c-a)*111320,e=(d-b)*111320*Math.cos(a*Math.PI/180);return[name,(a+c)/2,(b+d)/2,(Math.atan2(e,n)*180/Math.PI+360)%360,0,0,Math.hypot(n,e)/2,side,off,w]}
+const AP=[rw('인천 ICN',37.481789,126.436339,37.454225,126.460856,1,500,60),rw('김포 GMP',37.570708,126.778278,37.547747,126.807106,-1,250,45),['제주 CJU',33.511,126.493,62],['도쿄 하네다 HND',35.549,139.78,330],['뉴욕 JFK',40.643,-73.782,31],['로스앤젤레스 LAX',33.942,-118.408,263],['런던 LHR',51.4706,-.4619,270],['파리 CDG',49.0097,2.5479,86],['두바이 DXB',25.2528,55.3644,301],['싱가포르 SIN',1.3592,103.9894,23],['홍콩 HKG',22.3089,113.9146,71],['시드니 SYD',-33.9461,151.1772,167]];
+for(const a of AP)if(a.length<5)a.push(0,0,1750,1,0,60);
 for(const id of['from','to'])AP.forEach((a,i)=>$(id).add(new Option(a[0],i)));$('to').value=1;
 try{$('tok').value=localStorage.tok||''}catch(e){}
-let V,plane,s,from,to,flags={},stick={x:0,y:0},tiltIn={x:0,y:0},tilt0=null,cockpit=false,orb={h:0,p:-.2,d:130},last;
-const say=t=>$('msg').textContent=t,H=5.5,L=1750;
+let V,plane,s,from,to,flags={},stick={x:0,y:0},tiltIn={x:0,y:0},tilt0=null,cockpit=false,orb={h:0,p:-.2,d:200},last;
+const say=t=>$('msg').textContent=t,H=5.5;
 // 위치 계산
 function move(la,lo,h,d){return[la+d*Math.cos(h)/111320,lo+d*Math.sin(h)/(111320*Math.cos(la*R))]}
 function rel(a,la,lo){const n=(la-a[1])*111320,e=((lo-a[2]+540)%360-180)*111320*Math.cos(a[1]*R),h=a[3]*R;return{along:n*Math.cos(h)+e*Math.sin(h),cross:e*Math.cos(h)-n*Math.sin(h)}}
@@ -59,24 +65,37 @@ function route(a){const p1=s.la*R,p2=a[1]*R,dl=(a[2]-s.lo)*R;
 const d=6371000*Math.acos(clamp(Math.sin(p1)*Math.sin(p2)+Math.cos(p1)*Math.cos(p2)*Math.cos(dl)));
 return{d,b:Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))}}
 function makePlane(){
-const g=[],white=C.Color.WHITESMOKE,grey=C.Color.LIGHTGRAY,dark=C.Color.DARKSLATEGRAY;
-const add=(geometry,x,y,z,col,rot)=>g.push(new C.GeometryInstance({geometry,modelMatrix:C.Matrix4.fromRotationTranslation(rot||C.Matrix3.IDENTITY,new C.Cartesian3(x,y,z)),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(col)}}));
-const box=(x,y,z,px,py,pz,col,yaw=0)=>add(C.BoxGeometry.fromDimensions({dimensions:new C.Cartesian3(x,y,z),vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),px,py,pz,col,C.Matrix3.fromRotationZ(yaw));
-const cyl=(len,r0,r1,px,py,pz,col)=>add(new C.CylinderGeometry({length:len,bottomRadius:r0,topRadius:r1,vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),px,py,pz,col,C.Matrix3.fromRotationY(Math.PI/2));
-cyl(30,2,2,0,0,0,white);cyl(5,2,.5,17.5,0,0,white);cyl(9,.5,2,-19.5,0,0,white);
-for(const k of[-1,1]){box(5,18,.4,-1,k*9,-.6,grey,k*.42);box(2.5,7,.25,-20,k*3.5,.5,grey,k*.45);cyl(5,1,1.3,2,k*6,-2,dark);box(1,.5,2.5,-2,k*3,-2.8,dark)}
-box(5,.4,7,-20,0,4,C.Color.ROYALBLUE);box(1.5,3,.8,16,0,1.2,dark);box(1,.5,3,12,0,-3,dark);
+const g=[],white=C.Color.WHITESMOKE,grey=C.Color.fromCssColorString('#b9c2ca'),dark=C.Color.fromCssColorString('#27343f'),blue=C.Color.fromCssColorString('#1d4fa0'),F=C.PerInstanceColorAppearance.VERTEX_FORMAT;
+const add=(geometry,x,y,z,c,rot)=>g.push(new C.GeometryInstance({geometry,modelMatrix:C.Matrix4.fromRotationTranslation(rot||C.Matrix3.IDENTITY,new C.Cartesian3(x,y,z)),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(c)}}));
+const cyl=(len,r0,r1,x,y,z,c)=>add(new C.CylinderGeometry({length:len,bottomRadius:r0,topRadius:r1,vertexFormat:F}),x,y,z,c,C.Matrix3.fromRotationY(Math.PI/2));
+const egg=(rx,ry,rz,x,y,z,c)=>add(new C.EllipsoidGeometry({radii:new C.Cartesian3(rx,ry,rz),vertexFormat:F}),x,y,z,c);
+// 네 점에 두께 d를 준 판 (날개, 꼬리)
+const slab=(q,d,c)=>{const v=[...q,...q.map(p=>p.map((n,i)=>n+d[i]))],pos=[],idx=[];
+[[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]].forEach((f,k)=>{f.forEach(i=>pos.push(...v[i]));const o=k*4;idx.push(o,o+1,o+2,o,o+2,o+3)});
+add(C.GeometryPipeline.computeNormal(new C.Geometry({attributes:{position:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:new Float64Array(pos)})},indices:new Uint16Array(idx),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(pos)})),0,0,0,c)};
+cyl(50,3.25,3.25,2,0,0,white);egg(9,3.25,3.25,27,0,0,white);egg(15,2.7,2.6,18,0,1.7,white);cyl(14,.8,3.25,-30,0,.4,white);
+egg(1.6,2,.5,30.5,0,3,dark);
+for(const k of[-1,1]){
+slab([[12,k*3,-1.6],[-16,k*32,.6],[-20,k*32,.6],[-6,k*3,-1.6]],[0,0,.7],grey);
+slab([[-16,k*32,1],[-19,k*32.5,3.2],[-20.5,k*32.5,3.2],[-20,k*32,1]],[0,k*.25,0],blue);
+slab([[-24,k*1.5,.8],[-34,k*11,1.6],[-37,k*11,1.6],[-33,k*1.5,.8]],[0,0,.4],grey);
+for(const[x,y]of[[6,12],[-2,21]]){cyl(7,1.25,1.5,x,k*y,-3.1,white);cyl(.4,1.2,1.2,x+3.6,k*y,-3.1,dark);slab([[x+1,k*y,-2],[x-2,k*y,-.8],[x-5,k*y,-.8],[x-2,k*y,-2]],[0,k*.4,0],grey)}
+for(const[x,y]of[[-2,2],[-7,5]]){cyl(.5,.25,.25,x,k*y,-3.6,dark);egg(2,.6,.65,x,k*y,-4.85,dark)}
+for(let x=-20;x<=24;x+=2.2)egg(.45,.15,.35,x,k*3.22,.5,dark);
+egg(30,.12,.35,0,k*3.25,-.5,blue)}
+slab([[-22,-.35,3],[-34,-.35,14],[-39,-.35,14],[-35,-.35,2]],[0,.7,0],blue);
+egg(1,.3,2,23,0,-3.6,dark);egg(.7,.7,.65,23,0,-4.85,dark);
 return V.scene.primitives.add(new C.Primitive({geometryInstances:g,appearance:new C.PerInstanceColorAppearance({translucent:false}),asynchronous:false}))}
 // 공항 시설: along=활주로 방향 거리, cross=오른쪽 거리(m)
 function airport(a){
-const h=a[3]*R,base=a[4],col=c=>C.Color.fromCssColorString(c);
+const h=a[3]*R,base=a[4],L=a[6],side=a[7],g=cr=>side*(cr>150?cr+a[8]:cr),col=c=>C.Color.fromCssColorString(c);
 const ll=(al,cr)=>[a[2]+(al*Math.sin(h)+cr*Math.cos(h))/(111320*Math.cos(a[1]*R)),a[1]+(al*Math.cos(h)-cr*Math.sin(h))/111320];
 const at=(al,cr,z)=>C.Cartesian3.fromDegrees(...ll(al,cr),base+z);
-const flat=(pts,width,c,z)=>V.entities.add({corridor:{positions:C.Cartesian3.fromDegreesArray(pts.flatMap(p=>ll(...p))),width,material:col(c),zIndex:z,cornerType:C.CornerType.MITERED}});
-const box=(al,cr,z,x,y,zz,c)=>{const p=at(al,cr,z+zz/2);V.entities.add({position:p,orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(h-Math.PI/2,0,0)),box:{dimensions:new C.Cartesian3(x,y,zz),material:col(c)}})};
-const dot=(al,cr,c,size=5)=>V.entities.add({position:at(al,cr,1),point:{pixelSize:size,color:col(c),scaleByDistance:new C.NearFarScalar(100,1.5,8000,.3),distanceDisplayCondition:new C.DistanceDisplayCondition(0,15000)}});
+const flat=(pts,width,c,z)=>V.entities.add({corridor:{positions:C.Cartesian3.fromDegreesArray(pts.flatMap(p=>ll(p[0],g(p[1])))),width,material:col(c),zIndex:z,cornerType:C.CornerType.MITERED}});
+const box=(al,cr,z,x,y,zz,c)=>{const p=at(al,g(cr),z+zz/2);V.entities.add({position:p,orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(h-Math.PI/2,0,0)),box:{dimensions:new C.Cartesian3(x,y,zz),material:col(c)}})};
+const dot=(al,cr,c,size=5)=>V.entities.add({position:at(al,g(cr),1),point:{pixelSize:size,color:col(c),scaleByDistance:new C.NearFarScalar(100,1.5,8000,.3),distanceDisplayCondition:new C.DistanceDisplayCondition(0,15000)}});
 // 활주로, 유도로, 계류장
-flat([[-L,0],[L,0]],60,'#2f3338',1);
+flat([[-L,0],[L,0]],a[9],'#2f3338',1);
 for(let x=-L+150;x<L-150;x+=75)flat([[x,0],[x+35,0]],1.5,'#ffffff',3);
 for(const e of[-1,1])for(let y=-24;y<=24;y+=6)if(y)flat([[e*(L-50),y],[e*(L-20),y]],3,'#ffffff',3);
 for(const e of[-1,1])for(const y of[-10,10])flat([[e*(L-350),y],[e*(L-300),y]],6,'#ffffff',3);
@@ -91,12 +110,12 @@ box(850,450,0,14,14,60,'#c9c3b5');box(850,450,60,28,28,9,'#1f3c55');box(850,450,
 for(let i=0;i<4;i++){box(-950-i*130,430,0,90,80,24,'#9aa4ad');box(-950-i*130,389,0,70,2,18,'#5a646e')}
 // 탑승교와 주기 여객기
 for(let x=-360;x<=360;x+=120){box(x+8,411,4,5,70,4,'#8c98a4');box(x+8,380,0,3,3,4,'#555555');
-const pl=makePlane(),p=at(x,352,H);pl.modelMatrix=C.Transforms.headingPitchRollToFixedFrame(p,new C.HeadingPitchRoll(h,0,0))}
+const pl=makePlane(),p=at(x,g(352),H);pl.modelMatrix=C.Transforms.headingPitchRollToFixedFrame(p,new C.HeadingPitchRoll(side>0?h:h-Math.PI,0,0))}
 // 조명
 for(let x=-L;x<=L;x+=100){dot(x,-32,'#fff2c0');dot(x,32,'#fff2c0')}
 for(let y=-28;y<=28;y+=8){dot(-L,y,'#33ff66',7);dot(L,y,'#ff3333',7)}
 for(let i=1;i<=12;i++){dot(-L-i*60,0,'#ffffff',7);dot(L+i*60,0,'#ffffff',7)}
-for(let x=-L;x<=L;x+=150)dot(x,167,'#3388ff',4);
+for(let x=-L;x<=L;x+=150)dot(x,149,'#3388ff',4);
 }
 async function elev(a){const p=[C.Cartographic.fromDegrees(a[2],a[1])];await C.sampleTerrainMostDetailed(V.terrainProvider,p);a[4]=p[0].height||0}
 $('go').onclick=async()=>{
@@ -111,23 +130,23 @@ C.createOsmBuildingsAsync().then(b=>V.scene.primitives.add(b));
 plane=makePlane();look();requestAnimationFrame(loop)}
 from=AP[$('from').value];to=AP[$('to').value];
 for(const a of[from,to]){await elev(a);if(!a[5]){a[5]=1;airport(a)}}
-const p=move(from[1],from[2],from[3]*R,-L+150);
+const p=move(from[1],from[2],from[3]*R,-from[6]+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
 say('브레이크 해제 상태입니다. 추력을 올리고 150kt에서 기수를 드세요')
 }catch(e){say('불러오기 실패: 토큰과 Allowed URLs를 확인하세요')}};
-function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='플랩 '+flags.flap;$('gear').textContent=flags.gear?'기어 내림':'기어 올림'}
+function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='🪽 플랩 '+flags.flap;$('gear').textContent=flags.gear?'🛞 기어 내림':'🛞 기어 올림'}
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
 if(k=='ap'&&flags.ap){flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.max(s.v,130);say('목적지 방향, 고도, 속도를 유지합니다')}
 if(k=='land'&&flags.land){if(route(to).d>30000){flags.land=false;say('목적지 16NM 안에서 켜세요')}else{flags.ap=false;flags.gear=true;flags.flap=2}}ui()};
 $('flap').onclick=()=>{if(s){flags.flap=(flags.flap+1)%3;ui()}};
 $('gear').onclick=()=>{if(s&&s.air){flags.gear=!flags.gear;ui()}};
-$('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?0:-.2;$('view').textContent=cockpit?'외부':'조종석'};
+$('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?0:-.2;$('view').textContent=cockpit?'👁 외부 보기':'👁 조종석 보기'};
 $('menu').onclick=()=>$('start').style.display='block';
 $('env').onclick=()=>$('envp').style.display='block';$('close').onclick=()=>$('envp').style.display='none';
 $('rainb').onclick=()=>$('rain').style.display=$('rain').style.display=='block'?'none':'block';
 $('skip').onclick=()=>{if(!s||!s.air)return say('이륙한 뒤에 누르세요');
-const h=to[3]*R,p=move(to[1],to[2],h,-L-18000);
+const h=to[3]*R,p=move(to[1],to[2],h,-to[6]-18000);
 Object.assign(s,{la:p[0],lo:p[1],h,alt:to[4]+H+960,v:90,p:-3*R,r:0});flags.ap=flags.land=false;flags.flap=1;$('t').value=40;ui();say('목적지 10NM 앞입니다. 착륙하거나 자동착륙을 켜세요')};
 function setHour(){if(!V||!s)return;const d=new Date();d.setUTCHours(0,0,0,0);V.clock.currentTime=C.JulianDate.fromDate(new Date(+d+($('hour').value-s.lo/15)*3600000));V.clock.shouldAnimate=false}
 function look(){V.scene.fog.density=2e-5+$('fog').value*8e-6}
@@ -138,7 +157,7 @@ let x=e.gamma,y=e.beta;if(a==90){x=e.beta;y=-e.gamma}else if(a==270||a==-90){x=-
 if(!tilt0)tilt0={x,y};tiltIn={x:clamp((x-tilt0.x)/25),y:clamp((y-tilt0.y)/20)}}
 $('tilt').onclick=async()=>{const D=window.DeviceOrientationEvent;
 if(D&&D.requestPermission&&await D.requestPermission()!='granted')return say('센서 권한이 거부됐습니다');
-tilt0=null;addEventListener('deviceorientation',onTilt);$('tilt').textContent='기울기 영점';say('지금 자세를 중립으로 맞췄습니다')};
+tilt0=null;addEventListener('deviceorientation',onTilt);$('tilt').textContent='📱 중립 다시 맞추기';say('지금 자세를 중립으로 맞췄습니다')};
 const st=$('stick');
 st.onpointerdown=st.onpointermove=e=>{if(e.type=='pointerdown')st.setPointerCapture(e.pointerId);if(!st.hasPointerCapture(e.pointerId))return;const b=st.getBoundingClientRect();stick={x:clamp((e.clientX-b.left-75)/60),y:clamp((e.clientY-b.top-75)/60)}};
 st.onpointerup=st.onpointercancel=()=>stick={x:0,y:0};
@@ -146,7 +165,7 @@ st.onpointerup=st.onpointercancel=()=>stick={x:0,y:0};
 const pts=new Map(),cv=$('c');
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])};
 cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;
-if(pts.size==2){const q=[...pts].find(v=>v[0]!=e.pointerId)[1];orb.d=clamp(orb.d*Math.hypot(o[0]-q[0],o[1]-q[1])/(Math.hypot(e.clientX-q[0],e.clientY-q[1])||1),50,1500)}
+if(pts.size==2){const q=[...pts].find(v=>v[0]!=e.pointerId)[1];orb.d=clamp(orb.d*Math.hypot(o[0]-q[0],o[1]-q[1])/(Math.hypot(e.clientX-q[0],e.clientY-q[1])||1),90,1500)}
 else{orb.h+=(e.clientX-o[0])*.006;orb.p=clamp(orb.p-(e.clientY-o[1])*.004,-1.4,.6)}
 pts.set(e.pointerId,[e.clientX,e.clientY])};
 cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
@@ -158,7 +177,7 @@ const stall=[75,65,58][flags.flap],rt=route(to),r2=rel(to,s.la,s.lo);
 let tr=ix*35*R,tp=null;
 if(flags.ap&&s.air){tr=clamp(wrap(rt.b-s.h)*1.5,-25*R,25*R);tp=clamp((flags.hold-s.alt)/2000,-6*R,8*R);thr=clamp(.35+(flags.spdh-s.v)*.05,0,1);$('t').value=thr*100;
 if(rt.d<25000)say('목적지에 접근 중입니다. 자동착륙을 켜세요')}
-if(flags.land){const dist=-L+300-r2.along,agl=s.alt-H-to[4];
+if(flags.land){const dist=-to[6]+300-r2.along,agl=s.alt-H-to[4];
 tr=clamp(wrap(to[3]*R+clamp(-r2.cross/600,-.7,.7)-s.h)*1.5,-25*R,25*R);
 tp=agl<12?-1*R:clamp(-3*R+(Math.max(0,dist)*.0524-agl)/1200,-7*R,4*R);
 if(s.air){thr=clamp(.4+(75-s.v)*.06,0,1);if(agl<10)thr=0}else{thr=0;flags.brk=flags.spoil=true;tr=0;s.h=to[3]*R}
@@ -181,7 +200,7 @@ const tb=s.air?+$('turb').value:0;if(tb){s.r+=(Math.random()-.5)*tb*.15*dt;s.vs+
 let n=s.v*Math.cos(s.p)*Math.cos(s.h),e=s.v*Math.cos(s.p)*Math.sin(s.h);
 if(s.air){const w=$('wind').value*.514,d=$('wdir').value*R;n-=w*Math.cos(d);e-=w*Math.sin(d)}
 s.la+=n*dt/111320;s.lo+=e*dt/(111320*Math.cos(s.la*R));s.alt+=s.vs*dt;
-const rw=[from,to].find(x=>{const q=rel(x,s.la,s.lo);return Math.abs(q.cross)<45&&Math.abs(q.along)<L+100});
+const rw=[from,to].find(x=>{const q=rel(x,s.la,s.lo);return Math.abs(q.cross)<x[9]/2+12&&Math.abs(q.along)<x[6]+100});
 const ground=rw?rw[4]:V.scene.globe.getHeight(C.Cartographic.fromDegrees(s.lo,s.la));
 if(ground==null)return;
 if(!s.air){s.alt=ground+H;if(!rw&&s.v>25)crash('활주로를 벗어났습니다')}
@@ -193,8 +212,8 @@ function draw(){
 const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p+(s.air?3*R:0);
 plane.modelMatrix=C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(s.h-Math.PI/2,pitch,s.r));
 plane.show=!cockpit;const cam=V.camera;
-if(cockpit){cam.lookAtTransform(C.Matrix4.IDENTITY);const p=move(s.la,s.lo,s.h,17);
-cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+2),orientation:{heading:s.h+orb.h,pitch:pitch+orb.p,roll:s.r}})}
+if(cockpit){cam.lookAtTransform(C.Matrix4.IDENTITY);const p=move(s.la,s.lo,s.h,28);
+cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5),orientation:{heading:s.h+orb.h,pitch:pitch+orb.p,roll:s.r}})}
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
 $('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0)}
