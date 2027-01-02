@@ -4,6 +4,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/'</script>
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css">
 <style>
 *{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -18,8 +19,8 @@ button.on{background:#ffb000;color:#000}
 #thr{left:10px;bottom:10px;width:70px;height:260px;text-align:center}
 #thr input{writing-mode:vertical-lr;direction:rtl;height:220px;background:none}
 #stick{right:10px;bottom:190px;width:150px;height:150px;border-radius:50%;border:2px solid #ffb000}
-#rain{position:fixed;inset:0;pointer-events:none;display:none;opacity:.35;background:repeating-linear-gradient(100deg,transparent 0 23px,#cde 24px 25px);animation:r .25s linear infinite}
-@keyframes r{to{background-position:0 200px}}
+#rain{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none}
+.cesium-viewer-bottom{z-index:5;bottom:78px!important;left:96px!important}
 .panel{left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(520px,94%);max-height:85%;overflow:auto}
 .panel label{display:flex;justify-content:space-between;align-items:center;margin:8px 0;gap:8px}
 .panel input{flex:1;max-width:300px}
@@ -46,8 +47,8 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 .tiles{display:flex;justify-content:center;gap:16px;margin-top:24px}.tiles button{width:140px;height:140px;font-size:18px}
 [hidden]{display:none!important}#sSet,#sLog{display:flex;flex-direction:column;gap:12px}#logs{display:flex;flex-direction:column;gap:8px}#logs button{text-align:left;font-size:15px;white-space:pre-line}
 </style></head><body>
-<div id="c"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><div id="rain"></div>
-<div class="p" id="ver">v8.1</div>
+<div id="c"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><canvas id="rain"></canvas>
+<div class="p" id="ver">v9.0</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="stick"></div>
 <button id="pause">⏸</button>
@@ -328,11 +329,11 @@ let au,mute=false,prev={};
 function noise(){const b=au.createBuffer(1,au.sampleRate*2,au.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const n=au.createBufferSource();n.buffer=b;n.loop=true;return n}
 function chain(src,type,freq){const f=au.createBiquadFilter(),g=au.createGain();f.type=type;f.frequency.value=freq;g.gain.value=0;src.connect(f).connect(g).connect(au.destination);src.start();return{f,g,src}}
 function audioStart(){if(au){au.resume();return}const A=window.AudioContext||window.webkitAudioContext;if(!A)return;au=new A();
-const o=au.createOscillator();o.type='sawtooth';au.whine=chain(o,'lowpass',900);au.roar=chain(noise(),'lowpass',300);au.wind=chain(noise(),'bandpass',900);au.roll=chain(noise(),'lowpass',120)}
+const o=au.createOscillator();o.type='sawtooth';au.whine=chain(o,'lowpass',900);au.roar=chain(noise(),'lowpass',300);au.wind=chain(noise(),'bandpass',900);au.roll=chain(noise(),'lowpass',120);au.rain=chain(noise(),'highpass',2500)}
 function beep(freq,dur,vol){if(!au||mute)return;const o=au.createOscillator(),g=au.createGain();o.frequency.value=freq;g.gain.setValueAtTime(vol,au.currentTime);g.gain.exponentialRampToValueAtTime(.001,au.currentTime+dur);o.connect(g).connect(au.destination);o.start();o.stop(au.currentTime+dur)}
 function sound(){if(!au)return;const on=!mute&&!flags.pause&&!s.dead&&$('start').style.display=='none',t=au.currentTime,thr=$('t').value/100,set=(p,v)=>p.setTargetAtTime(v,t,.15);
 set(au.whine.g.gain,on?.015+thr*.04:0);set(au.whine.src.frequency,70+thr*190);set(au.roar.g.gain,on?.08+thr*.45:0);set(au.roar.f.frequency,200+thr*900);
-set(au.wind.g.gain,on?Math.min(.25,s.v*s.v/160000):0);set(au.roll.g.gain,on&&!s.air?Math.min(.7,s.v/80):0);
+set(au.wind.g.gain,on?Math.min(.25,s.v*s.v/160000):0);set(au.rain.g.gain,on&&raining()?.09:0);set(au.roll.g.gain,on&&!s.air?Math.min(.7,s.v/80):0);
 if(on&&s.air&&s.v<stallV()*1.08&&t-(prev.stall||0)>.35){prev.stall=t;beep(880,.2,.25)}
 if(prev.gear!==undefined&&(prev.gear!=flags.gear||prev.flap!=flags.flap))beep(110,.5,.3);
 if(prev.air&&!s.air)beep(60,.6,.8);
@@ -395,53 +396,115 @@ else if(s.alt<=ground+H){
 const fpm=-s.vs*197;
 if(!rw||!flags.gear||fpm>900||Math.abs(s.r)>8*R)return crash(!rw?'활주로 밖에 접지':!flags.gear?'기어를 안 내림':'접지 충격 또는 기울기 과다');
 s.air=false;s.alt=ground+H;s.g=s.q=0;s.p=clamp(s.p,0,12*R);result('착륙 성공');say(`착륙 성공 (${Math.round(fpm)}fpm)`)}}
-// 하늘 색: 시각에 따라 바뀜
-function sky(){const h=+$('hour').value;V.scene.backgroundColor=C.Color.fromCssColorString(h<5||h>=20?'#0c1830':h<8||h>=17?'#c9968c':'#79b0e6')}
-// 조종석: 창틀, 계기판, 실제 값으로 움직이는 계기
-function drawPit(){const cv=$('pit');cv.style.display=cockpit?'block':'none';if(!cockpit)return;
-const W=innerWidth,Hh=innerHeight,k=Math.min(window.devicePixelRatio||1,2);if(cv.width!=W*k||cv.height!=Hh*k){cv.width=W*k;cv.height=Hh*k}
-const g=cv.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,Hh);
-g.save();g.translate(clamp(-orb.h,-1,1)*W*.35,0);
-const poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x*W,y*Hh));g.closePath();g.fill()};
-const box=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
-const text=(t,x,y,size=12,c='#fff')=>{g.fillStyle=c;g.font=`bold ${size}px system-ui`;g.textAlign='center';g.fillText(t,x,y)};
-const line=(c,x1,y1,x2,y2,w=1)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
-// 천장과 창틀
-poly('#33404c',[[-.4,0],[1.4,0],[1.4,.03],[.72,.09],[.28,.09],[-.4,.03]]);
-poly('#6f8799',[[-.4,.02],[.04,.04],[.25,.57],[.18,.62],[-.4,.3]]);poly('#42525f',[[.04,.04],[.08,.05],[.27,.56],[.25,.57]]);
-poly('#6f8799',[[1.4,.02],[.96,.04],[.75,.57],[.82,.62],[1.4,.3]]);poly('#42525f',[[.96,.04],[.92,.05],[.73,.56],[.75,.57]]);
-poly('#5b7183',[[.49,.08],[.51,.08],[.515,.55],[.485,.55]]);
-// 옆벽, 계기판, 덮개
-poly('#25303a',[[-.4,.3],[.18,.62],[.18,1],[-.4,1]]);poly('#25303a',[[1.4,.3],[.82,.62],[.82,1],[1.4,1]]);
-poly('#161c22',[[.17,.62],[.27,.54],[.73,.54],[.83,.62]]);poly('#5f7f95',[[.17,.62],[.83,.62],[.83,1],[.17,1]]);
-// 자동조종 패널
-const ap=[['SPD',flags.ap?Math.round(flags.spdh*1.944):'---'],['HDG',Math.round(s.h/R+360)%360],['ALT',flags.ap?Math.round((flags.hold-to[4])*3.281):'-----'],['A/P',flags.land?'LAND':flags.ap?'ON':'OFF']];
-ap.forEach(([n,v],i)=>{const x=W*(.34+i*.107);box('#27343f',x-W*.045,Hh*.558,W*.09,Hh*.05);text(n,x,Hh*.575,9,'#ccd');text(v,x,Hh*.6,13,'#fa3')});
-const size=Math.min(W*.19,Hh*.26),top=Hh*.64,ias=s.v*1.944,alt=(s.alt-H-to[4])*3.281,pitch=(s.p+(s.air?s.aoa||0:0))/R,rt=route(to);
-const screen=(x,draw)=>{box('#222b33',x-5,top-5,size+10,size+10);g.save();g.beginPath();g.rect(x,top,size,size);g.clip();box('#05080b',x,top,size,size);draw(x+size/2,top+size/2);g.restore()};
-// 주 비행 계기
-screen(W*.22,(cx,cy)=>{g.save();g.translate(cx,cy);g.rotate(-s.r);const o=pitch*size/45;
-box('#2f8fe0',-size,-size*2+o,size*2,size*2);box('#8a5a2b',-size,o,size*2,size*2);line('#fff',-size,o,size,o,2);
-for(let d=-20;d<=20;d+=10)if(d){const y=o-d*size/45;line('#fff',-size*.14,y,size*.14,y);text(Math.abs(d),-size*.2,y+4,9)}g.restore();
-line('#fd0',cx-size*.28,cy,cx-size*.08,cy,4);line('#fd0',cx+size*.08,cy,cx+size*.28,cy,4);
-for(const[x,v,n]of[[cx-size*.38,ias,'IAS'],[cx+size*.36,alt,'ALT']]){box('#000c',x-size*.12,cy-11,size*.24,22);text(Math.round(v),x,cy+5,13,'#4f6');text(n,x,top+14,9)}
-box('#000c',cx-size*.5,top+size-18,size,18);text('HDG '+Math.round(s.h/R+360)%360+'   V/S '+Math.round(s.vs*19.7)*10,cx,top+size-5,10)});
-// 항법 화면: 위쪽이 현재 방위
-screen(W*.78-size,(cx,cy)=>{const oy=top+size*.85,r=size*.68,nm=rt.d/1852,range=nm>40?Math.ceil(nm/20)*20:nm>10?40:10;
-g.strokeStyle='#789';g.lineWidth=1;for(const q of[.5,1]){g.beginPath();g.arc(cx,oy,r*q,Math.PI*1.17,Math.PI*1.83);g.stroke()}
-const b=rt.b-s.h,d=Math.min(1,nm/range)*r,x=cx+Math.sin(b)*d,y=oy-Math.cos(b)*d;line('#e4e',cx,oy,x,y,2);
-const rb=to[3]*R-s.h;line('#fff',x-Math.sin(rb)*10,y+Math.cos(rb)*10,x+Math.sin(rb)*10,y-Math.cos(rb)*10,4);
-text('▲',cx,oy+6,14,'#fd0');text(to[0].split(' ').pop()+' '+nm.toFixed(1)+'NM',cx,top+14,11,'#4f6');text(range+' NM',cx+size*.34,top+size-6,9,'#9ab')});
-// 엔진 화면
-const es=size*.9,ex=W/2-es/2,n=AC[acN][4],thr=$('t').value/100;box('#222b33',ex-4,top-4,es+8,es+8);box('#05080b',ex,top,es,es);
-for(let i=0;i<n;i++){const x=ex+es*(i+.5)/n,y=top+es*.28,r=es/n*.34;g.strokeStyle='#567';g.lineWidth=3;g.beginPath();g.arc(x,y,r,Math.PI*.8,Math.PI*2.2);g.stroke();
-g.strokeStyle='#4f6';g.beginPath();g.arc(x,y,r,Math.PI*.8,Math.PI*(.8+1.4*(s.eng??thr)));g.stroke();text(Math.round(22+(s.eng??thr)*78),x,y+4,11)}
-text('N1 %',ex+es/2,top+es*.55,10,'#9ab');text('FLAPS '+flags.flap+(flags.spoil?'  SPLR':''),ex+es/2,top+es*.72,12,'#4f6');
-text(flags.gear?'▼ ▼ ▼  GEAR':'GEAR UP',ex+es/2,top+es*.9,12,flags.gear?'#4f6':'#fa3');
-// 추력 레버
-const ty=top+size+14,th=Hh-ty;box('#2b3945',W/2-70,ty,140,th);
-for(let i=0;i<n;i++){const x=W/2-52+104*i/Math.max(1,n-1),y=ty+th*.75-thr*th*.55;line('#0b0f13',x,ty+th*.85,x,y,9);box('#d7dde2',x-11,y-9,22,14)}
-g.restore()}
+// 하늘: 배경색 자리를 셰이더 하늘로 교체 (색 일치 방식)
+function sky(){const h=+$('hour').value,night=h<5||h>=20,dusk=!night&&(h<8||h>=17),wet=raining();
+const col=C.Color.fromCssColorString(night?'#0c1830':wet?'#8a96a3':dusk?'#e0a888':'#a9cdee');V.scene.backgroundColor=col;
+if(!skyFx){skyFx=V.scene.postProcessStages.add(new C.PostProcessStage({uniforms:{key:()=>V.scene.backgroundColor,mood:()=>{const h=+$('hour').value;return h<5||h>=20?2:h<8||h>=17?1:0},wet:()=>raining()?1:0},fragmentShader:`
+uniform sampler2D colorTexture;uniform vec4 key;uniform float mood;uniform float wet;in vec2 v_textureCoordinates;
+float H(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float N(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(H(i),H(i+vec2(1,0)),f.x),mix(H(i+vec2(0,1)),H(i+vec2(1,1)),f.x),f.y);}
+void main(){vec4 c=texture(colorTexture,v_textureCoordinates);
+if(distance(c.rgb,key.rgb)>0.025){out_FragColor=c;return;}
+vec4 e=czm_inverseProjection*vec4(v_textureCoordinates*2.0-1.0,1.0,1.0);
+vec3 d=normalize(czm_inverseViewRotation*normalize(e.xyz/e.w));vec3 up=normalize(czm_viewerPositionWC);
+float y=max(dot(d,up),0.0);
+vec3 top=mood>1.5?vec3(0.01,0.02,0.07):mood>0.5?vec3(0.16,0.24,0.5):vec3(0.12,0.38,0.78);
+vec3 s=mix(key.rgb,top,pow(clamp(y*2.2,0.0,1.0),0.65));
+vec3 east=normalize(cross(vec3(0,0,1),up)),north=cross(up,east);
+vec2 q=vec2(dot(d,east),dot(d,north))/(y+0.12)*1.6+czm_frameNumber*0.00012;
+float f=0.0,a=0.5;for(int i=0;i<5;i++){f+=a*N(q);q=q*2.03+7.1;a*=0.5;}
+float cl=smoothstep(mix(0.5,0.25,wet),0.85,f)*smoothstep(0.0,0.08,y);
+vec3 cc=wet>0.5?vec3(0.46,0.5,0.55):mood>1.5?vec3(0.09,0.11,0.17):mood>0.5?vec3(1.0,0.72,0.58):vec3(1.0);
+s=mix(s,cc,cl*0.88);
+if(mood>1.5&&wet<0.5)s+=step(0.997,H(floor(d.xy*420.0)+floor(d.z*420.0)))*(1.0-cl)*0.8;
+if(wet>0.5)s=mix(s,key.rgb,0.5);
+out_FragColor=vec4(s,1.0);}`}));
+V.scene.renderError.addEventListener(()=>{if(!skyFx)return;V.scene.postProcessStages.remove(skyFx);skyFx=false;setTimeout(()=>{document.querySelectorAll('.cesium-widget-errorPanel').forEach(e=>e.remove());V.useDefaultRenderLoop=true},100)})}
+V.scene.fog.density=2e-5+$('fog').value*8e-6+(wet?2.5e-4:0)}
+let skyFx;
+
+// 3D 조종석(보잉, 기장석): Cesium과 별도의 WebGL 층. 단위 m, 눈 위치가 원점
+let K,scr=[],frame3=0;
+function buildPit(){const T=THREE,cv=$('pit'),ren=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});ren.setClearColor(0,0);ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.03,20);cam.rotation.order='YXZ';
+const hemi=new T.HemisphereLight(0xffffff,0x443a30,.95);sc.add(hemi);const sun=new T.DirectionalLight(0xffffff,.35);sun.position.set(-1,2,-1);sc.add(sun);
+const M=c=>new T.MeshLambertMaterial({color:c}),panel=M(0x8b8173),dark=M(0x1b1c1e),frame=M(0x6f685d),trim=M(0x3a3833),black=M(0x08090a),white=M(0xe8e4da);
+const add=(geo,m,x,y,z,p=sc)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);p.add(o);return o};
+const box=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
+const beam=(a,b,w,m=frame)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),o=box(w,w,A.distanceTo(B),m,0,0,0);o.position.copy(A).add(B).multiplyScalar(.5);o.lookAt(B);return o};
+// 앞창, 가운데 기둥, 옆창 (왼쪽은 기장, 오른쪽은 부기장)
+for(const[x0,d]of[[.53,-1],[.53,1]]){const X=v=>x0+d*v;
+beam([X(0),-.24,-.98],[X(0),.36,-.8],.05);
+beam([X(.86),-.25,-.9],[X(.8),.37,-.72],.075);
+beam([X(0),.37,-.8],[X(.8),.38,-.72],.08);beam([X(0),-.255,-.99],[X(.86),-.255,-.9],.045,trim);
+beam([X(.8),.37,-.72],[X(1.22),.36,-.08],.075);beam([X(.86),-.25,-.9],[X(1.28),-.23,-.12],.06,trim);
+beam([X(1.22),.36,-.08],[X(1.28),-.23,-.12],.08);beam([X(1.22),.36,-.08],[X(1.25),.36,.55],.07);beam([X(1.28),-.23,-.12],[X(1.3),-.23,.55],.06,trim);
+box(.08,.9,1.6,panel,X(1.36),-.72,-.1);box(.16,.05,.55,trim,X(1.2),-.4,-.25);box(.06,.1,.03,black,X(1.19),.02,-.3)}
+// 천장과 오버헤드 패널
+box(3.2,.06,1.6,panel,.53,.55,.1);box(3,.16,.08,frame,.53,.47,-.74);
+const oh=box(.75,.04,.7,trim,.53,.5,-.42);oh.rotation.x=.25;
+for(let i=0;i<7;i++)for(let j=0;j<6;j++){box(.045,.012,.045,(i+j)%3?black:white,.26+i*.09,.47+j*.012,-.62+j*.085)}
+// 글레어실드와 계기판
+box(1.9,.045,.3,dark,.53,-.265,-.9);box(1.5,.085,.03,trim,.4,-.325,-.765);
+box(1.9,.36,.04,panel,.53,-.54,-.84);box(1.9,.7,.05,trim,.53,-1.05,-.8);
+const screen=(w,h,px,py,x,y,z)=>{const c=document.createElement('canvas');c.width=px;c.height=py;const t=new T.CanvasTexture(c);t.minFilter=T.LinearFilter;
+box(w+.018,h+.018,.012,black,x,y,z-.009);add(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}),x,y,z);scr.push({g:c.getContext('2d'),t,w:px,h:py})};
+screen(.2,.2,256,256,-.115,-.47,-.805);screen(.2,.2,256,256,.105,-.47,-.805);screen(.24,.2,300,256,.45,-.47,-.805);
+screen(.5,.062,640,80,.25,-.325,-.748);
+for(const x of[.57,.62,.7,.77]){const k=add(new T.CylinderGeometry(.016,.016,.025,14),black,x,-.325,-.745);k.rotation.x=Math.PI/2}
+// 중앙 페데스탈과 추력 레버
+const ped=box(.34,.14,.55,trim,.53,-.72,-.55);ped.rotation.x=.12;
+const lever=n=>{const g=[];for(let i=0;i<n;i++){const o=new T.Group();o.position.set(.53+(i-(n-1)/2)*.055,-.68,-.58);sc.add(o);box(.012,.16,.018,white,0,.08,0,o);box(.045,.035,.04,white,0,.165,0,o);g.push(o)}return g};
+const levers={2:lever(2),4:lever(4)};
+// 조종간(요크)
+const yoke=x=>{const col=new T.Group();col.position.set(x,-1,-.62);sc.add(col);box(.05,.44,.05,trim,0,.2,0,col);
+const w=new T.Group();w.position.set(0,.43,.03);col.add(w);box(.24,.035,.035,black,0,-.02,0,w);for(const d of[-1,1]){const h=box(.035,.13,.035,black,d*.13,.03,0,w);h.rotation.z=-d*.25}box(.09,.055,.04,dark,0,0,.005,w);return{col,w}};
+const yokes=[yoke(0),yoke(1.06)];
+// 와이퍼
+const wipers=[0,1.06].map(x=>{const o=new T.Group();o.position.set(x,-.24,-.95);sc.add(o);box(.012,.4,.01,black,0,.2,0,o);o.rotation.z=1.4;return o});
+K={ren,sc,cam,hemi,levers,yokes,wipers}}
+function screens(){const ias=s.v*1.944,alt=(s.alt-H-to[4])*3.281,pitch=(s.p+(s.air?s.aoa||0:0))/R,rt=route(to),hd=Math.round(s.h/R+360)%360,thr=s.eng??$('t').value/100,n=AC[acN][4];
+const use=(i,f)=>{const q=scr[i],g=q.g,W=q.w,Hh=q.h;g.fillStyle='#04070b';g.fillRect(0,0,W,Hh);
+const text=(t,x,y,z=18,c='#fff')=>{g.fillStyle=c;g.font=`bold ${z}px system-ui`;g.textAlign='center';g.fillText(t,x,y)};
+const line=(c,a,b,d,e,w=2)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(a,b);g.lineTo(d,e);g.stroke()};f(g,W,Hh,text,line);q.t.needsUpdate=true};
+use(0,(g,W,Hh,text,line)=>{g.save();g.translate(128,128);g.rotate(-s.r);const o=pitch*5.5;g.fillStyle='#2f8fe0';g.fillRect(-300,-600+o,600,600);g.fillStyle='#8a5a2b';g.fillRect(-300,o,600,600);line('#fff',-300,o,300,o,3);
+for(let d=-20;d<=20;d+=5)if(d){const y=o-d*5.5,w=d%10?14:32;line('#fff',-w,y,w,y);if(!(d%10))text(Math.abs(d),-48,y+6,14)}g.restore();
+line('#000',50,128,100,128,9);line('#000',156,128,206,128,9);line('#fd0',52,128,98,128,4);line('#fd0',158,128,204,128,4);
+for(const[x,v]of[[28,ias],[226,alt]]){g.fillStyle='#000c';g.fillRect(x-30,110,60,36);text(Math.round(v),x,136,21,'#4f6')}
+g.fillStyle='#000c';g.fillRect(0,224,256,32);text('HDG '+hd+'  V/S '+Math.round(s.vs*19.7)*10,128,247,17)});
+use(1,(g,W,Hh,text,line)=>{const nm=rt.d/1852,range=nm>40?Math.ceil(nm/20)*20:nm>10?40:10,r=170,oy=215;g.strokeStyle='#789';g.lineWidth=2;
+for(const q of[.5,1]){g.beginPath();g.arc(128,oy,r*q,Math.PI*1.2,Math.PI*1.8);g.stroke()}
+const b=rt.b-s.h,d=Math.min(1,nm/range)*r,x=128+Math.sin(b)*d,y=oy-Math.cos(b)*d,rb=to[3]*R-s.h;line('#e4e',128,oy,x,y,4);line('#fff',x-Math.sin(rb)*14,y+Math.cos(rb)*14,x+Math.sin(rb)*14,y-Math.cos(rb)*14,7);
+text('▲',128,oy+10,26,'#fd0');text(to[0].split(' ').pop()+'  '+nm.toFixed(1)+' NM',128,24,19,'#4f6');text(range+' NM',215,248,15,'#9ab')});
+use(2,(g,W,Hh,text)=>{for(let i=0;i<n;i++){const x=W*(i+.5)/n,r=W/n*.34;g.strokeStyle='#567';g.lineWidth=6;g.beginPath();g.arc(x,75,r,Math.PI*.8,Math.PI*2.2);g.stroke();
+g.strokeStyle='#4f6';g.beginPath();g.arc(x,75,r,Math.PI*.8,Math.PI*(.8+1.4*thr));g.stroke();text(Math.round(22+thr*78),x,82,20)}
+text('N1 %',150,140,15,'#9ab');text('FLAPS '+flags.flap+(flags.spoil?'   SPD BRK':''),150,185,22,'#4f6');text(flags.gear?'GEAR ▼▼▼':'GEAR UP',150,228,22,flags.gear?'#4f6':'#fa3')});
+use(3,(g,W,Hh,text)=>{[['IAS',flags.ap?Math.round(flags.spdh*1.944):'---'],['HDG',hd],['ALT',flags.ap?Math.round((flags.hold-to[4])*3.281):'-----'],['A/P',flags.land?'LAND':flags.ap?'CMD':'OFF']].forEach(([a,v],i)=>{text(a,80+i*160,26,20,'#ccd');text(v,80+i*160,66,34,'#fa3')})})}
+function drawPit(){const cv=$('pit');cv.style.display=cockpit?'block':'none';
+const fov=cockpit?90*R:60*R;if(V.camera.frustum.fov!==fov)V.camera.frustum.fov=fov;
+if(!cockpit)return;if(!K)buildPit();const W=innerWidth,Hh=innerHeight;
+if(K.size!=W+'x'+Hh){K.size=W+'x'+Hh;K.ren.setSize(W,Hh,false)}
+K.cam.aspect=W/Hh;K.cam.fov=V.camera.frustum.fovy/R||60;K.cam.updateProjectionMatrix();K.cam.rotation.set(orb.p,-orb.h,0);
+const h=+$('hour').value;K.hemi.intensity=h<5||h>=20?.35:h<8||h>=17?.7:.95;
+const n=AC[acN][4],thr=$('t').value/100;for(const k of[2,4])K.levers[k].forEach(o=>{o.visible=n==k;o.rotation.x=.5-thr*1.1});
+for(const y of K.yokes){y.col.rotation.x=clamp(stick.y+tiltIn.y)*.18;y.w.rotation.z=-clamp(stick.x+tiltIn.x)*.9}
+const wet=raining();K.wipers.forEach(o=>o.rotation.z=wet?.35+Math.abs(Math.sin(performance.now()/420))*1.15:1.5);
+if(frame3++%3==0)screens();K.ren.render(K.sc,K.cam)}
+// 비: 빗줄기와 조종석 유리의 물방울
+const raining=()=>$('rain').style.display=='block';
+let drops=[],beads=[];
+function drawRain(){if(!raining()||!s)return;const cv=$('rain'),W=innerWidth,Hh=innerHeight;if(cv.width!=W||cv.height!=Hh){cv.width=W;cv.height=Hh}
+const g=cv.getContext('2d');g.clearRect(0,0,W,Hh);const fast=Math.min(1,s.v/90);
+while(drops.length<320)drops.push({x:Math.random(),y:Math.random(),z:.3+Math.random()*.7});
+g.strokeStyle='rgba(200,215,235,.38)';g.lineCap='round';
+for(const d of drops){let dx=(d.x-.5)*fast*.05*d.z,dy=.025*d.z*(1-fast)+(d.y-.42)*fast*.06*d.z+.006;d.x+=dx;d.y+=dy;
+if(d.y>1||d.y<0||d.x<0||d.x>1){d.x=Math.random();d.y=fast>.5?.3+Math.random()*.25:0}
+g.lineWidth=d.z*1.6;g.beginPath();g.moveTo(d.x*W,d.y*Hh);g.lineTo((d.x-dx*1.8)*W,(d.y-dy*1.8)*Hh);g.stroke()}
+if(!cockpit){beads=[];return}
+if(beads.length<90&&Math.random()<.7)beads.push({x:Math.random()*W,y:Math.random()*Hh*.56,r:1.5+Math.random()*3.5,a:0});
+const sweep=Math.abs(Math.sin(performance.now()/420))*W;
+beads=beads.filter(b=>{b.a++;b.y+=b.r>3.5?1.2-fast*3:0;return b.a<260&&b.y>0&&b.y<Hh*.56&&!(Math.abs(b.x-sweep)<22&&b.y>Hh*.18)});
+for(const b of beads){g.fillStyle='rgba(190,210,230,.28)';g.beginPath();g.arc(b.x,b.y,b.r,0,7);g.fill();g.fillStyle='rgba(255,255,255,.6)';g.beginPath();g.arc(b.x-b.r*.3,b.y-b.r*.3,b.r*.3,0,7);g.fill()}}
 function draw(){
 const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p;
 plane.set(C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(s.h-Math.PI/2,pitch,s.r)),flags.gear,flags.flap,!!flags.spoil,!cockpit);const cam=V.camera;
@@ -449,6 +512,6 @@ if(cockpit){cam.lookAtTransform(C.Matrix4.IDENTITY);const p=move(s.la,s.lo,s.h,2
 cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5*AC[acN][3]),orientation:{heading:s.h+orb.h,pitch:pitch+orb.p,roll:s.r}})}
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
-$('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0);drawPit()}
+$('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0);drawPit();drawRain()}
 function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();sky();sound()}requestAnimationFrame(loop)}
 </script></body></html>
