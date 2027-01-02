@@ -33,7 +33,7 @@ button.on{background:#ffb000;color:#000}
 #go{background:#ffb000;color:#000;font-weight:700}#envp{z-index:1001}
 </style></head><body>
 <div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v6.2<br>747</div>
+<div class="p" id="ver">v6.3<br>747</div>
 <div class="p" id="hud"><div>속도 kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div>
 <div class="p" id="stick"></div>
@@ -43,7 +43,7 @@ button.on{background:#ffb000;color:#000}
 <div class="g"><i>자동</i><button id="ap">🤖 오토파일럿</button><button id="land">🛬 자동착륙</button><button id="skip">⏩ 순항 건너뛰기</button></div></div>
 <div class="p" id="thr">추력<input id="t" type="range" min="0" max="100" value="0"></div>
 <div id="start" style="display:block"><div class="home">
-<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.2</p>
+<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.3</p>
 <label>출발 공항<select id="from"></select></label>
 <label>도착 공항<select id="to"></select></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
@@ -160,7 +160,25 @@ const r=list.find(r=>r.le_ident==cfg[1])||list[0];if(!r)continue;
 const m=rw('',+r.le_latitude_deg,+r.le_longitude_deg,+r.he_latitude_deg,+r.he_longitude_deg,cfg[2],cfg[3],Math.max(45,r.width_ft*.3048||45));
 for(const i of[1,2,3,6,7,8,9])a[i]=m[i];a[10]=r.le_ident+'/'+r.he_ident}
 exact=true}
-async function elev(a){const p=[C.Cartographic.fromDegrees(a[2],a[1])];await C.sampleTerrainMostDetailed(T,p);a[4]=p[0].height||0}
+// 공항 지면 평탄화: 원래 지형 조각의 높이값만 수정 (위성사진 단계는 그대로)
+function flatten(t){const orig=t.requestTileGeometry.bind(t);
+t.requestTileGeometry=(x,y,level,req)=>{const p=orig(x,y,level,req);if(!p||level<10)return p;
+return p.then(d=>{const H0=d&&d._heightValues;if(!H0||!flats.size)return d;
+const r=t.tilingScheme.tileXYToRectangle(x,y,level),D=180/Math.PI,lo=d._minimumHeight,span=d._maximumHeight-lo;
+const near=[...flats].filter(a=>{const pad=(a[6]+1800)/111320,px=pad/Math.cos(a[1]*R);return a[1]+pad>r.south*D&&a[1]-pad<r.north*D&&a[2]+px>r.west*D&&a[2]-px<r.east*D});
+if(!near.length)return d;
+let min=Infinity,max=-Infinity;const h=new Float64Array(H0.length);
+for(let i=0;i<H0.length;i++){const lon=(r.west+(r.east-r.west)*d._uValues[i]/32767)*D,lat=(r.south+(r.north-r.south)*d._vValues[i]/32767)*D;
+let v=lo+span*H0[i]/32767;
+for(const a of near){const q=rel(a,lat,lon),out=Math.max(Math.abs(q.along)-a[6]-600,Math.abs(q.cross)-1300,0);v+=(a[4]-v)*clamp(1-out/500,0,1)}
+h[i]=v;min=Math.min(min,v);max=Math.max(max,v)}
+for(let i=0;i<H0.length;i++)H0[i]=max>min?Math.round((h[i]-min)/(max-min)*32767):0;
+d._minimumHeight=min;d._maximumHeight=max;
+d._orientedBoundingBox=C.OrientedBoundingBox.fromRectangle(r,min,max);
+d._boundingSphere=C.BoundingSphere.fromOrientedBoundingBox(d._orientedBoundingBox);
+return d})}}
+async function elev(a){const p=[];for(let k=-4;k<=4;k++){const q=move(a[1],a[2],a[3]*R,a[6]*k/4.5);p.push(C.Cartographic.fromDegrees(q[1],q[0]))}
+await C.sampleTerrainMostDetailed(T,p);a[4]=p.map(c=>c.height||0).sort((x,y)=>x-y)[4]}
 $('go').onclick=async()=>{
 audioStart();prev={};
 try{
@@ -168,7 +186,7 @@ C.Ion.defaultAccessToken=$('tok').value.trim();try{localStorage.tok=C.Ion.defaul
 say('지형을 불러오는 중');
 from=AP[$('from').value];to=AP[$('to').value];
 let ok=true,why='';try{await loadRunways()}catch(e){ok=false;why=(e&&e.message)||e}
-if(!T){T=await C.createWorldTerrainAsync()}
+if(!T){T=await C.createWorldTerrainAsync();flatten(T)}
 for(const a of[from,to]){if(!flats.has(a)){await elev(a);flats.add(a)}}
 if(!V){
 V=new C.Viewer('c',{terrainProvider:T,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
