@@ -47,7 +47,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 [hidden]{display:none!important}#sSet,#sLog{display:flex;flex-direction:column;gap:12px}#logs{display:flex;flex-direction:column;gap:8px}#logs button{text-align:left;font-size:15px;white-space:pre-line}
 </style></head><body>
 <div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v7.0</div>
+<div class="p" id="ver">v8.0</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="stick"></div>
 <button id="pause">⏸</button>
@@ -75,6 +75,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 <label>출발 공항<select id="from"></select></label>
 <label>도착 공항<select id="to"></select></label>
 <label>항공기<select id="ac"></select></label>
+<label>도색<select id="lv"></select></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
 <button id="env2">🌦 날씨·시간 설정</button>
 <button id="go">🛫 비행 시작</button><button class="back">← 뒤로</button></div>
@@ -106,9 +107,11 @@ return{d,b:Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.s
 // 보잉 747-400: 단면을 이어 붙인 곡면
 // 이름, 길이·폭·높이 배율, 엔진 수, 2층(1=혹, 2=전체), 실속속도 배율, 추력 배율
 const AC=[['보잉 747-400',1,1,1,4,1,1,1],['에어버스 A380',1.03,1.24,1.18,4,2,1,.95],['보잉 777-300ER',1.04,1,.95,2,0,1,1.05],['보잉 787-9',.89,.93,.89,2,0,.96,1.05],['에어버스 A350-900',.94,1,.92,2,0,.97,1.05],['에어버스 A320neo',.53,.56,.61,2,0,.88,1.1],['보잉 737-800',.56,.56,.58,2,0,.9,1.1]];
-let acN=0,plN=0;
-function makePlane(n=0){const[,sx,sy,sz,eng,deck]=AC[n];
-const F=C.PerInstanceColorAppearance.VERTEX_FORMAT,col=c=>C.Color.fromCssColorString(c),white=col('#f4f6f7'),belly=col('#aeb8c2'),wing=col('#c3cbd2'),dark=col('#1b252e'),blue=col('#1d4fa0'),metal=col('#8d969e');
+// 이름, 동체, 배, 꼬리·줄무늬
+const LIV=[['클래식 블루','#f4f6f7','#aeb8c2','#1d4fa0'],['스카이','#a9d4ec','#d7dde2','#24477a'],['루비 레드','#f6f4f2','#c4c4c4','#b3202a'],['포레스트','#f3f5f0','#b9c1b4','#17694a'],['선셋 오렌지','#fbf6ee','#c9c2b8','#e8702a'],['로열 퍼플','#f5f3f8','#bcb8c6','#5b2d8e'],['미드나잇','#252d3d','#151a24','#d4a843'],['실버 골드','#cfd4da','#9aa1aa','#a8832c']];
+let acN=0,plKey='';
+function makePlane(n=0,l=0){const[,cw,cb,ct]=LIV[l];const[,sx,sy,sz,eng,deck]=AC[n];
+const F=C.PerInstanceColorAppearance.VERTEX_FORMAT,col=c=>C.Color.fromCssColorString(c),white=col(cw),belly=col(cb),wing=col('#c3cbd2'),dark=col('#1b252e'),blue=col(ct),metal=col('#8d969e');
 const part={body:[],gear:[],flap:[],spoil:[]};
 const add=(k,geometry,c,x=0,y=0,z=0,rot)=>part[k].push(new C.GeometryInstance({geometry,modelMatrix:C.Matrix4.fromRotationTranslation(rot||C.Matrix3.IDENTITY,new C.Cartesian3(x,y,z)),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(c)}}));
 const loft=(rings,c,k='body',open=0)=>{const n=rings[0].length,pos=rings.flat(2),idx=[];
@@ -239,20 +242,30 @@ if(!V){
 V=new C.Viewer('c',{terrainProvider:T,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
 V.scene.skyBox.show=false;V.scene.skyAtmosphere.show=false;V.scene.sun.show=false;V.scene.moon.show=false;
 V.scene.screenSpaceCameraController.enableInputs=false;V.scene.globe.enableLighting=true;
-C.createOsmBuildingsAsync().then(b=>{const id="mod(Number(${feature['elementId']}),6)";
-b.style=new C.Cesium3DTileStyle({color:{conditions:[["Number(${feature['cesium#estimatedHeight']})>80","color('#7f9fbc')"],[id+"===0","color('#d8cbb3')"],[id+"===1","color('#b8735a')"],[id+"===2","color('#c9c9c4')"],[id+"===3","color('#e6e1d6')"],[id+"===4","color('#9aa7ad')"],["true","color('#c2ad8f')"]]}});
-V.scene.primitives.add(b)});
+C.createOsmBuildingsAsync().then(b=>{b.maximumScreenSpaceError=12;
+b.customShader=new C.CustomShader({fragmentShaderText:`
+void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material){
+vec3 p=fsInput.attributes.positionMC;vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+float k=fract(sin(dot(floor(p.xz/45.0),vec2(12.9898,78.233)))*43758.5453);
+vec3 c=k<0.2?vec3(0.5,0.22,0.15):k<0.4?vec3(0.6,0.5,0.34):k<0.6?vec3(0.33,0.36,0.4):k<0.8?vec3(0.66,0.63,0.56):vec3(0.18,0.3,0.44);
+if(abs(n.y)>0.7){c=k<0.5?vec3(0.18,0.2,0.22):vec3(0.32,0.22,0.18);}
+else{float u=abs(n.x)>abs(n.z)?p.z:p.x;float fade=1.0-smoothstep(0.6,2.0,fwidth(p.y));
+float w=step(0.4,fract(p.y/3.4))*step(0.3,fract(u/2.8));c=mix(c,vec3(0.05,0.09,0.15),w*fade*0.85);}
+material.diffuse=c;}`});
+V.scene.primitives.add(b);
+// 이 효과가 기기에서 오류를 내면 끄고 계속 실행
+V.scene.renderError.addEventListener(()=>{if(!b.customShader)return;b.customShader=undefined;setTimeout(()=>{document.querySelectorAll('.cesium-widget-errorPanel').forEach(e=>e.remove());V.useDefaultRenderLoop=true},100)})});
 look();requestAnimationFrame(loop)}
-acN=+$('ac').value;if(!plane||plN!=acN){if(plane)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(plane[k]);plane=makePlane(acN);plN=acN}
+acN=+$('ac').value;const key=acN+'-'+$('lv').value;if(!plane||plKey!=key){if(plane)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(plane[k]);plane=makePlane(acN,+$('lv').value);plKey=key}
 H=5.5*AC[acN][3];orb.d=200*Math.max(.6,AC[acN][1]);
 for(const a of[from,to]){if(!a[5]){a[5]=1;airport(a)}}
 const p=move(from[1],from[2],from[3]*R,-from[6]+150);
-s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,r:0,vs:0,air:false,dead:false};
+s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,g:0,q:0,eng:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
-saveRec();$('pm').style.display='none';say(ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(AC[acN][6]*150)}kt에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why)
+saveRec();$('pm').style.display='none';say(ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(stallV()*2.15)}kt 부근에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why)
 }catch(e){say('불러오기 실패: '+(e&&(e.message||e.statusCode)||e))}busy=false};
 // 비행 기록
-const KEYS=['from','to','ac','hour','fog','wind','wdir','turb'];
+const KEYS=['from','to','ac','lv','hour','fog','wind','wdir','turb'];
 function logs(){try{return JSON.parse(localStorage.gsw||'[]')}catch(e){return[]}}
 function store(a){try{localStorage.gsw=JSON.stringify(a.slice(0,30))}catch(e){}}
 function saveRec(){rec={id:Date.now(),res:'비행 중',rain:$('rain').style.display=='block'};for(const k of KEYS)rec[k]=$(k).value;store([rec,...logs()])}
@@ -260,8 +273,8 @@ function result(t){if(!rec)return;rec.res=t;store(logs().map(r=>r.id==rec.id?rec
 function screenTo(n){for(const k of['sMain','sSet','sLog'])$(k).hidden=k!=n;$('hmsg').textContent=''}
 function showLogs(){const box=$('logs'),a=logs();box.textContent=a.length?'':'아직 기록이 없어요';
 for(const r of a){const b=document.createElement('button');
-b.textContent=`${AP[r.from][0]} → ${AP[r.to][0]}\n${AC[r.ac][0]} · ${r.hour}시 · 바람 ${r.wind}kt · ${r.res}\n${new Date(r.id).toLocaleString('ko-KR')}`;
-b.onclick=()=>{for(const k of KEYS)$(k).value=r[k];$('rain').style.display=r.rain?'block':'none';screenTo('sSet');$('go').onclick()};box.appendChild(b)}}
+b.textContent=`${AP[r.from][0]} → ${AP[r.to][0]}\n${AC[r.ac][0]} · ${LIV[r.lv||0][0]} · ${r.hour}시 · 바람 ${r.wind}kt · ${r.res}\n${new Date(r.id).toLocaleString('ko-KR')}`;
+b.onclick=()=>{for(const k of KEYS)$(k).value=r[k]??'0';$('rain').style.display=r.rain?'block':'none';screenTo('sSet');$('go').onclick()};box.appendChild(b)}}
 function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='플랩\n'+flags.flap;$('gear').textContent=flags.gear?'기어\n내림':'기어\n올림'}
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
 if(k=='ap'&&flags.ap){flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.max(s.v,130);say('목적지 방향, 고도, 속도를 유지합니다')}
@@ -275,21 +288,28 @@ $('menu').onclick=()=>{$('pm').style.display='none';screenTo('sMain');$('start')
 $('cont').onclick=()=>{$('start').style.display='none';pm(false)};
 $('mStart').onclick=()=>screenTo('sSet');$('mLog').onclick=()=>{screenTo('sLog');showLogs()};
 for(const b of document.querySelectorAll('.back'))b.onclick=()=>screenTo('sMain');
-AC.forEach((a,i)=>$('ac').add(new Option(a[0],i)));
+AC.forEach((a,i)=>$('ac').add(new Option(a[0],i)));LIV.forEach((a,i)=>$('lv').add(new Option(a[0],i)));
 $('env2').onclick=()=>$('envp').style.display='block';
 $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇\n소리 끔':'🔊\n소리 켬'};
 $('env').onclick=()=>$('envp').style.display='block';$('close').onclick=()=>$('envp').style.display='none';
 $('rainb').onclick=()=>$('rain').style.display=$('rain').style.display=='block'?'none':'block';
 $('skip').onclick=()=>{if(!s||!s.air)return say('이륙한 뒤에 누르세요');
 const h=to[3]*R,p=move(to[1],to[2],h,-to[6]-18000);
-Object.assign(s,{la:p[0],lo:p[1],h,alt:to[4]+H+960,v:90,p:-3*R,r:0});flags.ap=flags.land=false;flags.flap=1;$('t').value=40;ui();say('목적지 10NM 앞입니다. 착륙하거나 자동착륙을 켜세요')};
+Object.assign(s,{la:p[0],lo:p[1],h,alt:to[4]+H+960,v:stallV()*1.35,g:-3*R,p:2*R,q:0,eng:.45,r:0});flags.ap=flags.land=false;flags.flap=1;$('t').value=40;ui();say('목적지 10NM 앞입니다. 착륙하거나 자동착륙을 켜세요')};
 function setHour(){if(!V||!s)return;const d=new Date();d.setUTCHours(0,0,0,0);V.clock.currentTime=C.JulianDate.fromDate(new Date(+d+($('hour').value-s.lo/15)*3600000));V.clock.shouldAnimate=false}
 function look(){V.scene.fog.density=2e-5+$('fog').value*8e-6}
 $('hour').oninput=setHour;$('fog').oninput=()=>V&&look();
 // 기울이기
-function onTilt(e){if(e.beta==null)return;const a=screen.orientation?screen.orientation.angle:window.orientation||0;
-let x=e.gamma,y=e.beta;if(a==90){x=e.beta;y=-e.gamma}else if(a==270||a==-90){x=-e.beta;y=e.gamma}
-if(!tilt0)tilt0={x,y};tiltIn={x:clamp((x-tilt0.x)/25),y:clamp((y-tilt0.y)/20)}}
+let tiltRaw={x:0,y:0};
+function onTilt(e){if(e.beta==null)return;const b=e.beta*R,g=e.gamma*R,ux=-Math.cos(b)*Math.sin(g),uy=Math.sin(b),uz=Math.cos(b)*Math.cos(g);
+const o=((window.orientation??screen.orientation?.angle??0)+360)%360;
+const[sx,sy]=o==90?[-uy,ux]:o==270?[uy,-ux]:o==180?[-ux,-uy]:[ux,uy];
+const roll=Math.asin(clamp(-sx))/R,pitch=Math.atan2(sy,uz)/R;
+if(!tilt0||tilt0.o!=o)tilt0={o,roll,pitch};
+// 2도까지는 무시하고, 작은 기울임은 더 섬세하게
+const curve=(d,max)=>{const v=clamp(Math.sign(d)*Math.max(0,Math.abs(d)-2)/(max-2));return v*(.4+.6*Math.abs(v))};
+tiltRaw={x:curve(roll-tilt0.roll,30),y:curve(((pitch-tilt0.pitch+540)%360)-180,22)}}
+function smoothTilt(dt){const k=1-Math.exp(-dt*9);tiltIn.x+=(tiltRaw.x-tiltIn.x)*k;tiltIn.y+=(tiltRaw.y-tiltIn.y)*k}
 $('tilt').onclick=async()=>{const D=window.DeviceOrientationEvent;
 if(D&&D.requestPermission&&await D.requestPermission()!='granted')return say('센서 권한이 거부됐습니다');
 tilt0=null;addEventListener('deviceorientation',onTilt);$('tilt').textContent='📱\n영점';say('지금 자세를 중립으로 맞췄습니다')};
@@ -313,54 +333,72 @@ function beep(freq,dur,vol){if(!au||mute)return;const o=au.createOscillator(),g=
 function sound(){if(!au)return;const on=!mute&&!flags.pause&&!s.dead&&$('start').style.display=='none',t=au.currentTime,thr=$('t').value/100,set=(p,v)=>p.setTargetAtTime(v,t,.15);
 set(au.whine.g.gain,on?.015+thr*.04:0);set(au.whine.src.frequency,70+thr*190);set(au.roar.g.gain,on?.08+thr*.45:0);set(au.roar.f.frequency,200+thr*900);
 set(au.wind.g.gain,on?Math.min(.25,s.v*s.v/160000):0);set(au.roll.g.gain,on&&!s.air?Math.min(.7,s.v/80):0);
-if(on&&s.air&&s.v<[75,65,58][flags.flap]*AC[acN][6]*1.08&&t-(prev.stall||0)>.35){prev.stall=t;beep(880,.2,.25)}
+if(on&&s.air&&s.v<stallV()*1.08&&t-(prev.stall||0)>.35){prev.stall=t;beep(880,.2,.25)}
 if(prev.gear!==undefined&&(prev.gear!=flags.gear||prev.flap!=flags.flap))beep(110,.5,.3);
 if(prev.air&&!s.air)beep(60,.6,.8);
 const ft=(s.alt-H-to[4])*3.281;if(on&&s.air&&s.vs<0&&route(to).d<15000&&window.speechSynthesis)for(const h of[500,100,50,30,10])if(prev.ft>h&&ft<=h)speechSynthesis.speak(new SpeechSynthesisUtterance(String(h)));
 prev.gear=flags.gear;prev.flap=flags.flap;prev.air=s.air;prev.ft=ft}
 function crash(t){result('추락');beep(50,1.2,.9);s.dead=true;say('추락: '+t+'. 비행 설정에서 다시 시작하세요')}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+// 기종별 [무게 t, 날개 면적 m², 최대 추력 kN]
+const PH=[[340,525,1100],[500,845,1350],[300,437,1030],[220,377,640],[240,443,750],[70,123,240],[68,125,235]];
+const CL0=[.2,.6,1],CLMAX=[1.45,2,2.5],CDF=[0,.015,.055];
+const stallV=()=>{const[m,S]=PH[acN];return Math.sqrt(2*m*9810/(1.2*S*CLMAX[flags.flap]))};
 function step(dt){
+smoothTilt(dt);
 let ix=clamp(stick.x+tiltIn.x),iy=clamp(stick.y+tiltIn.y),thr=$('t').value/100;
-const stall=[75,65,58][flags.flap]*AC[acN][6],rt=route(to),r2=rel(to,s.la,s.lo);
+const[mt,S,Tm]=PH[acN],m=mt*1000,W=m*9.81,f=flags.flap,stall=stallV(),rt=route(to),r2=rel(to,s.la,s.lo);
+const rho=1.225*Math.exp(-Math.max(0,s.alt)/8500),qS=Math.max(1,.5*rho*s.v*s.v*S);
 let tr=ix*35*R,tp=null;
-if(flags.ap&&s.air){tr=clamp(wrap(rt.b-s.h)*1.5,-25*R,25*R);tp=clamp((flags.hold-s.alt)/2000,-6*R,8*R);thr=clamp(.35+(flags.spdh-s.v)*.05,0,1);$('t').value=thr*100;
+if(flags.ap&&s.air){tr=clamp(wrap(rt.b-s.h)*1.5,-25*R,25*R);tp=clamp((flags.hold-s.alt)/2000,-6*R,8*R);thr=clamp(.45+(flags.spdh-s.v)*.05,0,1);$('t').value=thr*100;
 if(rt.d<25000)say('목적지에 접근 중입니다. 자동착륙을 켜세요')}
 if(flags.land){const dist=-to[6]+300-r2.along,agl=s.alt-H-to[4];
 tr=clamp(wrap(to[3]*R+clamp(-r2.cross/600,-.7,.7)-s.h)*1.5,-25*R,25*R);
-tp=agl<12?-1*R:clamp(-3*R+(Math.max(0,dist)*.0524-agl)/1200,-7*R,4*R);
-if(s.air){thr=clamp(.4+(75-s.v)*.06,0,1);if(agl<10)thr=0}else{thr=0;flags.brk=flags.spoil=true;tr=0;s.h=to[3]*R}
+tp=agl<18?-.8*R:clamp(-3*R+(Math.max(0,dist)*.0524-agl)/900,-7*R,4*R);
+if(s.air){thr=clamp(.45+(stall*1.28-s.v)*.08,0,1);if(agl<10)thr=0}else{thr=0;flags.brk=flags.spoil=true;tr=0;s.h=to[3]*R}
 $('t').value=thr*100}
-const rho=Math.exp(-Math.max(0,s.alt)/9000);
-let a=thr*2.8*AC[acN][7]*(flags.rev&&!s.air?-.8:Math.max(.5,rho))-4e-5*rho*s.v*s.v*(1+flags.flap*.5+(flags.gear?.5:0)+(flags.spoil?1.5:0))-(s.air?.25:0);
+// 엔진은 서서히 반응
+s.eng+=(thr-s.eng)*Math.min(1,dt*.6);
+const thrust=Tm*1000*s.eng*Math.pow(rho/1.225,.7)*Math.max(.5,1-s.v/700);
+const al=s.p-s.g,alMax=(CLMAX[f]-CL0[f])/5;
+let cl=CL0[f]+5*al;if(al>alMax)cl=CLMAX[f]-(al-alMax)*6;cl=clamp(cl,-.8,CLMAX[f]);
+const cd=.02+.045*cl*cl+CDF[f]+(flags.gear?.02:0)+(flags.spoil?.07:0)+Math.max(0,s.v-250)*.001;
+const L=qS*cl*(flags.spoil?.7:1),D=qS*cd;
 if(!s.air){
-a-=s.v>.1?.15+(flags.brk?3:0):0;s.v=Math.max(0,s.v+a*dt);s.r=0;s.vs=0;
-s.p=clamp(s.p+(flags.land?-2*R:iy*5*R)*dt,0,12*R);
+const N=Math.max(0,W-L);let a=((flags.rev?-.35:1)*thrust-D-N*(.015+(flags.brk?.3:0)))/m;
+s.v=Math.max(0,s.v+a*dt);s.r=0;s.g=0;s.vs=0;
+s.p=clamp(s.p+(flags.land?-2*R:(iy>.05?iy*4:s.p>0?-1.5:0)*R)*dt,0,12*R);
 if(!flags.land)s.h+=ix*.15*dt*Math.min(1,s.v/8)*(s.v>40?.3:1);
-if(s.v>stall&&s.p>4*R){s.air=true;say('이륙했습니다. 기어를 올리세요')}
+if(L>W&&s.p>3*R){s.air=true;say('이륙했습니다. 기어를 올리세요')}
 }else{
-s.r+=clamp(tr-s.r,-15*R*dt,15*R*dt);
-s.p=tp==null?clamp(s.p+iy*6*R*dt,-20*R,20*R):s.p+clamp(tp-s.p,-3*R*dt,3*R*dt);
-s.v=Math.max(40,s.v+(a-9.8*Math.sin(s.p))*dt);
-s.h=wrap(s.h+9.8*Math.tan(s.r)/s.v*dt);
-if(s.v<stall){s.p-=5*R*dt;say('실속! 기수를 내리고 추력을 올리세요')}
-s.vs=s.v*Math.sin(s.p)-Math.max(0,stall*1.1-s.v)*.6}
+s.r+=clamp(tr-s.r,-14*R*dt,14*R*dt);
+const need=(W*Math.cos(s.g)/Math.max(.5,Math.cos(s.r))/qS-CL0[f])/5;
+// 조종간을 놓으면 지금 경로를 유지하도록 자동 트림
+const qc=tp!=null?clamp((tp+need-s.p)*1.2,-3*R,3*R):Math.abs(iy)>.03?iy*4*R:clamp((s.g+clamp(need,-.1,alMax-.03)-s.p)*.8,-2*R,2*R);
+s.q+=(qc-s.q)*Math.min(1,dt*(mt>150?2:3.5));s.p=clamp(s.p+s.q*dt,-25*R,25*R);
+const v=Math.max(35,s.v);
+s.v=Math.max(35,s.v+((thrust*Math.cos(al)-D)/m-9.81*Math.sin(s.g))*dt);
+s.g=clamp(s.g+((L+thrust*Math.sin(al))*Math.cos(s.r)/(m*v)-9.81*Math.cos(s.g)/v)*dt,-.45,.45);
+s.h=wrap(s.h+L*Math.sin(s.r)/(m*v*Math.cos(s.g))*dt);
+if(al>alMax){s.q-=3*R*dt;say('실속! 기수를 내리고 추력을 올리세요')}
+s.vs=s.v*Math.sin(s.g)}
 const tb=s.air?+$('turb').value:0;if(tb){s.r+=(Math.random()-.5)*tb*.15*dt;s.vs+=(Math.random()-.5)*tb*.5}
-let n=s.v*Math.cos(s.p)*Math.cos(s.h),e=s.v*Math.cos(s.p)*Math.sin(s.h);
+let n=s.v*Math.cos(s.g)*Math.cos(s.h),e=s.v*Math.cos(s.g)*Math.sin(s.h);
 if(s.air){const w=$('wind').value*.514,d=$('wdir').value*R;n-=w*Math.cos(d);e-=w*Math.sin(d)}
 s.la+=n*dt/111320;s.lo+=e*dt/(111320*Math.cos(s.la*R));s.alt+=s.vs*dt;
 const rw=[from,to].find(x=>{const q=rel(x,s.la,s.lo);return Math.abs(q.cross)<x[9]/2+12&&Math.abs(q.along)<x[6]+100});
 const ground=V.scene.globe.getHeight(C.Cartographic.fromDegrees(s.lo,s.la))??(rw?rw[4]:undefined);
 if(ground==null)return;
 if(!s.air){s.alt=ground+H;if(!rw&&s.v>25)crash('활주로를 벗어났습니다')}
+else if(s.alt<=ground+H&&s.vs>=0){s.alt=ground+H}
 else if(s.alt<=ground+H){
-const f=-s.vs*197;
-if(!rw||!flags.gear||f>900||Math.abs(s.r)>8*R)return crash(!rw?'활주로 밖에 접지':!flags.gear?'기어를 안 내림':'접지 충격 또는 기울기 과다');
-s.air=false;s.alt=ground+H;s.p=Math.max(0,s.p);result('착륙 성공');say(`착륙 성공 (${Math.round(f)}fpm)`)}}
+const fpm=-s.vs*197;
+if(!rw||!flags.gear||fpm>900||Math.abs(s.r)>8*R)return crash(!rw?'활주로 밖에 접지':!flags.gear?'기어를 안 내림':'접지 충격 또는 기울기 과다');
+s.air=false;s.alt=ground+H;s.g=s.q=0;s.p=clamp(s.p,0,12*R);result('착륙 성공');say(`착륙 성공 (${Math.round(fpm)}fpm)`)}}
 // 하늘 색: 시각에 따라 바뀜
 function sky(){const h=+$('hour').value;V.scene.backgroundColor=C.Color.fromCssColorString(h<5||h>=20?'#0c1830':h<8||h>=17?'#c9968c':'#79b0e6')}
 function draw(){
-const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p+(s.air?3*R:0);
+const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p;
 plane.set(C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(s.h-Math.PI/2,pitch,s.r)),flags.gear,flags.flap,!!flags.spoil,!cockpit);const cam=V.camera;
 if(cockpit){cam.lookAtTransform(C.Matrix4.IDENTITY);const p=move(s.la,s.lo,s.h,28*AC[acN][1]);
 cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5*AC[acN][3]),orientation:{heading:s.h+orb.h,pitch:pitch+orb.p,roll:s.r}})}
