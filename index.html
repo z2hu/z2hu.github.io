@@ -33,7 +33,7 @@ button.on{background:#ffb000;color:#000}
 #go{background:#ffb000;color:#000;font-weight:700}#envp{z-index:1001}
 </style></head><body>
 <div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v6.3<br>747</div>
+<div class="p" id="ver">v6.4<br>747</div>
 <div class="p" id="hud"><div>속도 kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div>
 <div class="p" id="stick"></div>
@@ -43,7 +43,7 @@ button.on{background:#ffb000;color:#000}
 <div class="g"><i>자동</i><button id="ap">🤖 오토파일럿</button><button id="land">🛬 자동착륙</button><button id="skip">⏩ 순항 건너뛰기</button></div></div>
 <div class="p" id="thr">추력<input id="t" type="range" min="0" max="100" value="0"></div>
 <div id="start" style="display:block"><div class="home">
-<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.3</p>
+<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.4</p>
 <label>출발 공항<select id="from"></select></label>
 <label>도착 공항<select id="to"></select></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
@@ -132,6 +132,17 @@ const flat=(pts,width,c,z)=>V.entities.add({corridor:{positions:C.Cartesian3.fro
 const box=(al,cr,z,x,y,zz,c)=>{const p=at(al,g(cr),z+zz/2);V.entities.add({position:p,orientation:C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(h-Math.PI/2,0,0)),box:{dimensions:new C.Cartesian3(x,y,zz),material:col(c)}})};
 const dot=(al,cr,c,size=5)=>V.entities.add({position:C.Cartesian3.fromDegrees(...ll(al,g(cr)),1),point:{heightReference:C.HeightReference.RELATIVE_TO_GROUND,pixelSize:size,color:col(c),scaleByDistance:new C.NearFarScalar(100,1.5,8000,.3),distanceDisplayCondition:new C.DistanceDisplayCondition(0,15000)}});
 if(!a[8]){flat([[-L,0],[L,0]],a[9],'#2f3338',1);for(let x=-L+150;x<L-150;x+=75)flat([[x,0],[x+35,0]],1.5,'#ffffff',3)}
+if(/GMP|CJU/.test(a[0])){
+flat([[-L-300,150],[L+300,150]],1600,'#66744c',0);
+flat([[-L,0],[L,0]],a[9]+16,'#8b8f8a',1);flat([[-L,0],[L,0]],a[9],'#3a3e43',2);
+for(let x=-L+150;x<L-150;x+=75)flat([[x,0],[x+35,0]],1.5,'#ffffff',3);
+for(const e of[-1,1]){for(let y=-18;y<=18;y+=6)if(y)flat([[e*(L-50),y],[e*(L-20),y]],3,'#ffffff',3);
+for(const y of[-9,9])flat([[e*(L-350),y],[e*(L-300),y]],5,'#ffffff',3)}
+flat([[-L,150],[L,150]],30,'#55595e',2);
+for(const x of[-L+20,-700,0,700,L-20])flat([[x,0],[x,150]],30,'#55595e',1);
+for(const x of[-500,0,500])flat([[x,150],[x,260]],30,'#55595e',1);
+flat([[-700,320],[700,320]],180,'#858a8e',2);
+flat([[-L,150],[L,150]],.8,'#ffd000',4)}
 // 터미널, 관제탑, 격납고
 box(0,480,0,900,70,18,'#d5d9dd');box(0,480,18,920,80,4,'#44586b');box(0,443,6,880,3,8,'#3f7fae');
 box(850,450,0,14,14,60,'#c9c3b5');box(850,450,60,28,28,9,'#1f3c55');box(850,450,69,32,32,2,'#e8e8e8');box(850,450,71,1,1,12,'#d33333');
@@ -158,7 +169,8 @@ for(const a of AP){const code=a[0].split(' ').pop(),cfg=RW[code];if(!cfg||a[5])c
 const list=rows.filter(r=>r.airport_ident==cfg[0]&&r.closed!='1'&&r.le_latitude_deg&&r.he_latitude_deg).sort((x,y)=>y.length_ft-x.length_ft);
 const r=list.find(r=>r.le_ident==cfg[1])||list[0];if(!r)continue;
 const m=rw('',+r.le_latitude_deg,+r.le_longitude_deg,+r.he_latitude_deg,+r.he_longitude_deg,cfg[2],cfg[3],Math.max(45,r.width_ft*.3048||45));
-for(const i of[1,2,3,6,7,8,9])a[i]=m[i];a[10]=r.le_ident+'/'+r.he_ident}
+for(const i of[1,2,3,6,7,8,9])a[i]=m[i];a[10]=r.le_ident+'/'+r.he_ident;
+const dx={ICN:-22,SIN:-20}[code];if(dx)[a[1],a[2]]=move(a[1],a[2],a[3]*R+Math.PI/2,dx)}
 exact=true}
 // 공항 지면 평탄화: 원래 지형 조각의 높이값만 수정 (위성사진 단계는 그대로)
 function flatten(t){const orig=t.requestTileGeometry.bind(t);
