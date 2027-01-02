@@ -52,7 +52,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 input[type=color]{width:44px;height:36px;padding:2px;vertical-align:middle;flex:none!important}
 </style></head><body>
 <canvas id="sky" style="position:fixed;left:0;top:0;width:100%;height:100%"></canvas><div id="c"></div><div id="haze" style="position:fixed;left:0;top:-100%;width:100%;height:300%;pointer-events:none;transform-origin:50% 50%"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><canvas id="rain"></canvas>
-<div class="p" id="ver">v14.0</div>
+<div class="p" id="ver">v15.1</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="atc" hidden style="top:52px;left:20%;right:20%;text-align:center;color:#7df;font-size:13px"></div><div class="p" id="stick"><i id="knob"></i></div>
 <button id="pause">⏸</button><button id="cam">👁</button>
@@ -274,7 +274,7 @@ say('항로를 불러오는 중');await loadFixes();
 const p=move(from[1],from[2],from[3]*R,-from[6]+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,g:0,q:0,eng:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
-clearTaxi();if($('st').value=='gate')startTaxi();startTraffic();saveRec();$('pm').style.display='none';say(`항로: ${[from[0].split(' ').pop(),...fixes.map(f=>f.id),to[0].split(' ').pop()].join(' → ')}`+' / '+(taxi?(from[11]?`주기장 ${from[11].ref} (실제 유도로). 푸시백을 누르세요`:'간이 유도로입니다. 푸시백을 누르세요'):ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(stallV()*2.15)}kt 부근에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why))
+clearTaxi();if($('st').value=='gate')startTaxi();startTraffic();saveRec();$('pm').style.display='none';say(`항로: ${[from[0].split(' ').pop(),...fixes.map(f=>f.id),to[0].split(' ').pop()].join(' → ')}`+' / '+(taxi?(from[11]?`주기장 ${from[11].ref} (실제 유도로). 탑승 시작을 누르세요`:'간이 유도로입니다. 탑승 시작을 누르세요'):ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(stallV()*2.15)}kt 부근에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why))
 }catch(e){say('불러오기 실패: '+(e&&(e.message||e.statusCode)||e))}busy=false};
 // 비행 기록
 const KEYS=['from','to','ac','lv','hour','fog','wind','wdir','turb'];
@@ -291,7 +291,7 @@ function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).class
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
 if(k=='ap'&&flags.ap){nav=null;flags.land=false;flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.max(s.v,130);say('항로를 따라 활주로까지 비행합니다')}
 if(k=='land'&&flags.land){if(aligned()){flags.ap=false;flags.gear=true;flags.flap=2}else{flags.land=false;flags.ap=true;flags.hold=Math.max(s.alt,to[4]+870);flags.spdh=Math.max(s.v,130);nav=null;say('먼저 활주로에 정렬한 뒤 자동착륙합니다')}}ui()};
-$('push').onclick=()=>{if(taxi&&taxi.stage=='gate'){taxi.stage='push';$('push').hidden=true;say('푸시백 중');radio(ME+', push back approved. Watch your tail.')}};
+$('push').onclick=()=>{if(taxi&&taxi.stage=='gate'){taxi.stage='board';taxi.t=0;$('push').hidden=true}else if(taxi&&taxi.stage=='ready'){taxi.stage='push';$('push').hidden=true;say('푸시백 중');radio(ME+', push back approved. Watch your tail.')}};
 $('flap').onclick=()=>{if(s){flags.flap=(flags.flap+1)%3;ui()}};
 $('gear').onclick=()=>{if(s&&s.air){flags.gear=!flags.gear;ui()}};
 $('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?-.12:-.2;$('view').textContent=cockpit?'👁\n외부':'👁\n조종석'};
@@ -366,7 +366,7 @@ const brg=(p,q)=>Math.atan2((q[1]-p[1])*Math.cos(p[0]*R),q[0]-p[0]);
 // OSM 유도로·주기장으로 주기장→이륙 활주로 끝 최단 경로 계산
 function osmRoute(a,els,from0){const pos=new Map(),adj=new Map(),leads=[],spots=[];
 const link=(i,j)=>{const d=dm(pos.get(i),pos.get(j));for(const[x,y]of[[i,j],[j,i]]){if(!adj.has(x))adj.set(x,[]);adj.get(x).push([y,d])}};
-for(const e of els)if(e.type=='way'&&e.geometry){e.nodes.forEach((n,i)=>pos.set(n,[e.geometry[i].lat,e.geometry[i].lon]));for(let i=1;i<e.nodes.length;i++)link(e.nodes[i-1],e.nodes[i]);if(e.tags.aeroway=='parking_position')leads.push(e)}
+for(const e of els)if(e.type=='way'&&e.geometry&&/^(taxiway|taxilane|parking_position)$/.test(e.tags?.aeroway)){e.nodes.forEach((n,i)=>pos.set(n,[e.geometry[i].lat,e.geometry[i].lon]));for(let i=1;i<e.nodes.length;i++)link(e.nodes[i-1],e.nodes[i]);if(e.tags.aeroway=='parking_position')leads.push(e)}
 for(const e of leads){const f=e.nodes[0],l=e.nodes[e.nodes.length-1],n=adj.get(f).length==1?f:adj.get(l).length==1?l:null;if(n!=null)spots.push({n,ref:e.tags.ref||''})}
 const taxiNodes=[...adj.keys()];
 for(const e of els)if(e.type=='node'){const q=[e.lat,e.lon];let b,bd=120;for(const n of taxiNodes){const d=dm(q,pos.get(n));if(d<bd){bd=d;b=n}}
@@ -387,6 +387,20 @@ async function loadOSM(a){if(a[5]||a[11])return;const r=Math.round(a[6]+2500),at
 const q=`[out:json][timeout:25];(way["aeroway"~"^(taxiway|taxilane|parking_position)$"]${at};node["aeroway"~"^(parking_position|gate)$"]${at};);out geom;`;
 for(const u of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
 try{const res=await fetch(u,{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});if(!res.ok)continue;a[12]=(await res.json()).elements;a[11]=osmRoute(a,a[12]);return}catch(e){}finally{clearTimeout(t)}}}
+// 탑승교 · 승객 · 푸시백 카
+function setupGate(q){const h0=q.h0,[,sx,sy]=AC[acN],seats=Math.round(sx*sy*380);q.seats=seats;q.ext=0;
+const at=(f,r)=>move(...move(s.la,s.lo,h0,f),h0+Math.PI/2,r),ground=()=>s.alt-H;
+const pos=(g,z)=>C.Cartesian3.fromDegrees(g[1],g[0],ground()+z),cb=f=>new C.CallbackProperty(f,false),col=v=>C.Color.fromCssColorString(v);
+const door=at(23*sx,-3.6*sy),root=at(23*sx+5,-30),end=()=>{const k=.3+.7*q.ext;return[root[0]+(door[0]-root[0])*k,root[1]+(door[1]-root[1])*k]};
+const add=o=>{const e=V.entities.add(o);q.ents.push(e);return e},yaw=brg(root,door)-Math.PI/2,quat=(p,y)=>C.Transforms.headingPitchRollQuaternion(p,new C.HeadingPitchRoll(y,0,0));
+const mid=()=>{const e=end();return pos([(root[0]+e[0])/2,(root[1]+e[1])/2],H)};
+add({position:cb(mid),orientation:cb(()=>quat(mid(),yaw)),box:{dimensions:cb(()=>new C.Cartesian3(Math.max(1,dm(root,end())),3,2.8)),material:col('#c9d6df').withAlpha(.55),outline:true,outlineColor:col('#33414d')}});
+add({position:cb(()=>pos(root,H/2+.7)),box:{dimensions:new C.Cartesian3(4,4,H+2.8),material:col('#7d8a94')}});
+for(let i=0;i<14;i++)add({position:cb(()=>{const k=(q.t/6+i/14)%1,e=end();return pos([root[0]+(e[0]-root[0])*k,root[1]+(e[1]-root[1])*k],H)}),point:{pixelSize:6,color:col(['#e8453c','#2f6fd6','#222','#f0b429'][i%4]),show:cb(()=>q.stage=='board'&&q.ext==1),disableDepthTestDistance:300}});
+// 푸시백 카: 기수 앞, 푸시백 후에는 옆으로 빠짐
+const car=(f,z,dims,c)=>{const where=()=>{const away=q.stage=='taxi'?q.gone:0;return move(...move(s.la,s.lo,q.stage=='taxi'?q.h1:s.h,38*sx+f),(q.stage=='taxi'?q.h1:s.h)+Math.PI/2,away*6)};
+add({position:cb(()=>pos(where(),z)),orientation:cb(()=>quat(pos(where(),z),(q.stage=='taxi'?q.h1:s.h)-Math.PI/2)),box:{dimensions:new C.Cartesian3(...dims),material:col(c),show:cb(()=>['ready','push'].includes(q.stage)||q.stage=='taxi'&&q.gone<9)}})};
+car(5,1.1,[7,3.6,1.5],'#f2b705');car(6.5,2.4,[2.2,3,1.2],'#33414d');car(-.5,.8,[5,.4,.35],'#555d63')}
 function clearTaxi(){if(taxi)for(const e of taxi.ents)V.entities.remove(e);taxi=null;$('push').hidden=true}
 function startTaxi(){const a=from,h=a[3]*R,L=a[6],sd=a[7],cr=c=>sd*(c>150?c+a[8]:c);
 const ll=(al,c)=>move(...move(a[1],a[2],h,al),h+Math.PI/2,c);
@@ -398,7 +412,7 @@ for(let j=0;j<n;j++){const g=[x[0]+(y[0]-x[0])*j/n,x[1]+(y[1]-x[1])*j/n],e=V.ent
 // 푸시백 구간: 주기장에서 60m 이상 뒤로
 let k=1,len=dm(path[0],path[1]);while(len<60&&k<path.length-2){len+=dm(path[k],path[k+1]);k++}
 s.la=path[0][0];s.lo=path[0][1];s.h=wrap(brg(path[1],path[0]));
-taxi={stage:'gate',t:0,ents,dots,back:path.slice(0,k+1),len,h0:s.h,h1:brg(path[k],path[k+1])};$('push').hidden=false}
+taxi={stage:'gate',t:0,ents,dots,back:path.slice(0,k+1),len,h0:s.h,h1:brg(path[k],path[k+1]),gone:0};setupGate(taxi);$('push').textContent='탑승 시작';$('push').hidden=false}
 // true를 돌려주면 비행 물리를 멈춤 (게이트 대기, 푸시백)
 function startTaxiIn(){const a=route(to).d<route(from).d?to:from,h=a[3]*R,sd=a[7],cr=sd*(260+a[8]),r=rel(a,s.la,s.lo),here=[s.la,s.lo];
 const real=a[12]&&osmRoute(a,a[12],here),path=real?real.path:[here,pt(a,r.along,cr),pt(a,0,cr),pt(a,0,sd*(352+a[8]))],col=v=>C.Color.fromCssColorString(v),ents=[],dots=[];
@@ -410,8 +424,11 @@ say('초록 유도등을 따라 게이트로 이동하세요');radio(ME+', Groun
 function taxiStep(dt){const q=taxi;
 if(q.stage=='in'){for(const d of q.dots)if(d.e.show&&dm([s.la,s.lo],d.g)<35)d.e.show=false;
 if(dm([s.la,s.lo],q.end)<40){clearTaxi();s.v=0;$('t').value=0;flags.brk=true;ui();say('게이트에 도착했습니다. 비행 완료!');radio(ME+', you are on the gate. Have a good one.')}return false}
-if(q.stage=='taxi'){for(const d of q.dots)if(d.e.show&&Math.hypot((d.g[0]-s.la)*111320,(d.g[1]-s.lo)*111320*Math.cos(s.la*R))<35)d.e.show=false;
+if(q.stage=='taxi'){q.gone+=dt;for(const d of q.dots)if(d.e.show&&Math.hypot((d.g[0]-s.la)*111320,(d.g[1]-s.lo)*111320*Math.cos(s.la*R))<35)d.e.show=false;
 const r=rel(from,s.la,s.lo);if(Math.abs(r.cross)<25&&Math.abs(r.along)<from[6]&&Math.abs(wrap(s.h-from[3]*R))<.3){clearTaxi();say('활주로 정렬 완료. 추력을 올려 이륙하세요')}return false}
+if(q.stage=='board'){q.t+=dt;const done=q.t>30;q.ext=done?Math.max(0,1-(q.t-30)/5):Math.min(1,q.t/5);
+if(!done)say(q.ext<1?'탑승교 연결 중':`승객 탑승 중 ${Math.round(q.seats*Math.min(1,(q.t-5)/25))}/${q.seats}명`);
+if(q.t>35){q.stage='ready';q.t=0;$('push').textContent='푸시백';$('push').hidden=false;say('탑승 완료. 푸시백을 누르세요');radio(ME+', boarding complete, doors closed. Tug is connected.')}}
 if(q.stage=='push'){q.t=Math.min(1,q.t+dt/15);const k=q.t*q.t*(3-2*q.t),B=q.back;let d=k*q.len,i=0;while(i<B.length-2&&d>dm(B[i],B[i+1])){d-=dm(B[i],B[i+1]);i++}
 const f=Math.min(1,d/(dm(B[i],B[i+1])||1));s.la=B[i][0]+(B[i+1][0]-B[i][0])*f;s.lo=B[i][1]+(B[i+1][1]-B[i][1])*f;s.h=wrap(q.h0+wrap(q.h1-q.h0)*k);if(q.t==1){q.stage='taxi';say('푸시백 완료. 추력을 조금 올리고 조종간 좌우로 초록 유도등을 따라가세요')}}
 s.v=0;s.eng=0;s.alt=(V.scene.globe.getHeight(C.Cartographic.fromDegrees(s.lo,s.la))??from[4])+H;return true}
