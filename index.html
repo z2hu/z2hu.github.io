@@ -49,9 +49,10 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 #knob{position:absolute;left:45px;top:45px;width:56px;height:56px;border-radius:50%;background:rgba(255,176,0,.6);pointer-events:none}
 #c{position:relative;background:transparent!important}#c .cesium-viewer,#c .cesium-widget,#c canvas{background:transparent!important}
 #cam{position:fixed;right:60px;top:8px;width:44px;height:44px;padding:0;border:1px solid #fff7;border-radius:4px}
+input[type=color]{width:44px;height:36px;padding:2px;vertical-align:middle;flex:none!important}
 </style></head><body>
 <canvas id="sky" style="position:fixed;left:0;top:0;width:100%;height:100%"></canvas><div id="c"></div><div id="haze" style="position:fixed;left:0;top:-100%;width:100%;height:300%;pointer-events:none;transform-origin:50% 50%"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><canvas id="rain"></canvas>
-<div class="p" id="ver">v12.1</div>
+<div class="p" id="ver">v14.0</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="atc" hidden style="top:52px;left:20%;right:20%;text-align:center;color:#7df;font-size:13px"></div><div class="p" id="stick"><i id="knob"></i></div>
 <button id="pause">⏸</button><button id="cam">👁</button>
@@ -81,6 +82,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 <label>출발 위치<select id="st"><option value="gate">게이트</option><option value="rwy">활주로</option></select></label>
 <label>항공기<select id="ac"></select></label>
 <label>도색<select id="lv"></select></label>
+<label>직접 색상<span>동체 <input type="color" id="c1" value="#ffffff"> 배 <input type="color" id="c2" value="#b9c2cc"> 꼬리 <input type="color" id="c3" value="#1d4fa0"></span></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
 <button id="env2">🌦 날씨·시간 설정</button>
 <button id="go">🛫 비행 시작</button><button class="back">← 뒤로</button></div>
@@ -97,7 +99,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 const $=id=>document.getElementById(id),C=Cesium,R=Math.PI/180,clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
 // 이름, 위도, 경도, 활주로 진방위 (위치는 근삿값)
 function rw(name,a,b,c,d,side,off,w){const n=(c-a)*111320,e=(d-b)*111320*Math.cos(a*Math.PI/180);return[name,(a+c)/2,(b+d)/2,(Math.atan2(e,n)*180/Math.PI+360)%360,0,0,Math.hypot(n,e)/2,side,off,w]}
-const AP=[rw('인천 ICN',37.481789,126.436339,37.454225,126.460856,1,500,60),rw('김포 GMP',37.570708,126.778278,37.547747,126.807106,-1,250,45),['제주 CJU',33.511,126.493,62],['도쿄 하네다 HND',35.549,139.78,330],['뉴욕 JFK',40.643,-73.782,31],['로스앤젤레스 LAX',33.942,-118.408,263],['런던 LHR',51.4706,-.4619,270],['파리 CDG',49.0097,2.5479,86],['두바이 DXB',25.2528,55.3644,301],['싱가포르 SIN',1.3592,103.9894,23],['홍콩 HKG',22.3089,113.9146,71],['시드니 SYD',-33.9461,151.1772,167],['부산 PUS',35.1795,128.9382,352],['도쿄 나리타 NRT',35.764,140.386,150],['오사카 KIX',34.4347,135.244,51],['타이베이 TPE',25.0797,121.2342,49],['방콕 BKK',13.681,100.747,14],['샌프란시스코 SFO',37.6213,-122.379,118],['프랑크푸르트 FRA',50.0333,8.5706,70],['암스테르담 AMS',52.3086,4.7639,183]];
+const AP=[rw('인천 ICN',37.481789,126.436339,37.454225,126.460856,1,500,60),rw('김포 GMP',37.570708,126.778278,37.547747,126.807106,-1,250,45),['제주 CJU',33.511,126.493,62],['도쿄 하네다 HND',35.549,139.78,330],['뉴욕 JFK',40.643,-73.782,31],['로스앤젤레스 LAX',33.942,-118.408,263],['런던 LHR',51.4706,-.4619,270],['파리 CDG',49.0097,2.5479,86],['두바이 DXB',25.2528,55.3644,301],['싱가포르 SIN',1.3592,103.9894,23],['홍콩 HKG',22.3089,113.9146,71],['시드니 SYD',-33.9461,151.1772,167],['부산 PUS',35.1795,128.9382,352],['도쿄 나리타 NRT',35.764,140.386,150],['오사카 KIX',34.4347,135.244,51],['타이베이 TPE',25.0797,121.2342,49],['방콕 BKK',13.681,100.747,14],['샌프란시스코 SFO',37.6213,-122.379,118],['프랑크푸르트 FRA',50.0333,8.5706,70],['암스테르담 AMS',52.3086,4.7639,183],['청주 CJJ',36.717,127.499,52],['대구 TAE',35.894,128.659,305],['후쿠오카 FUK',33.586,130.451,149],['삿포로 CTS',42.775,141.692,178],['베이징 PEK',40.08,116.585,355],['상하이 PVG',31.143,121.805,343],['다낭 DAD',16.044,108.199,346],['하노이 HAN',21.221,105.807,106],['마닐라 MNL',14.509,121.02,60],['괌 GUM',13.484,144.796,65],['호놀룰루 HNL',21.319,-157.922,90],['시카고 ORD',41.978,-87.904,90],['토론토 YYZ',43.677,-79.631,227],['로마 FCO',41.8,12.239,155],['마드리드 MAD',40.472,-3.561,322],['이스탄불 IST',41.275,28.752,355]];
 for(const a of AP)if(a.length<5)a.push(0,0,1750,1,0,60);
 for(const id of['from','to'])AP.forEach((a,i)=>$(id).add(new Option(a[0],i)));$('to').value=1;
 try{$('tok').value=localStorage.tok||''}catch(e){}
@@ -111,9 +113,10 @@ const d=6371000*Math.acos(clamp(Math.sin(p1)*Math.sin(p2)+Math.cos(p1)*Math.cos(
 return{d,b:Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))}}
 // 보잉 747-400: 단면을 이어 붙인 곡면
 // 이름, 길이·폭·높이 배율, 엔진 수, 2층(1=혹, 2=전체), 실속속도 배율, 추력 배율
-const AC=[['보잉 747-400',1,1,1,4,1,1,1],['에어버스 A380',1.03,1.24,1.18,4,2,1,.95],['보잉 777-300ER',1.04,1,.95,2,0,1,1.05],['보잉 787-9',.89,.93,.89,2,0,.96,1.05],['에어버스 A350-900',.94,1,.92,2,0,.97,1.05],['에어버스 A320neo',.53,.56,.61,2,0,.88,1.1],['보잉 737-800',.56,.56,.58,2,0,.9,1.1]];
+const AC=[['보잉 747-400',1,1,1,4,1,1,1],['에어버스 A380',1.03,1.24,1.18,4,2,1,.95],['보잉 777-300ER',1.04,1,.95,2,0,1,1.05],['보잉 787-9',.89,.93,.89,2,0,.96,1.05],['에어버스 A350-900',.94,1,.92,2,0,.97,1.05],['에어버스 A320neo',.53,.56,.61,2,0,.88,1.1],['보잉 737-800',.56,.56,.58,2,0,.9,1.1],['보잉 767-300ER',0.77,0.78,0.78,2,0,1,1],['보잉 757-200',0.67,0.58,0.6,2,0,1,1],['에어버스 A330-300',0.9,0.93,0.9,2,0,1,1],['에어버스 A340-600',1.06,0.98,0.9,4,0,1,1],['에어버스 A220-300',0.55,0.54,0.55,2,0,1,1],['엠브라에르 E195-E2',0.55,0.54,0.5,2,0,1,1],['보잉 777-9',1.08,1.11,1,2,0,1,1],['보잉 787-10',0.97,0.93,0.89,2,0,1,1],['보잉 737 MAX 8',0.56,0.56,0.58,2,0,1,1],['에어버스 A321neo',0.63,0.56,0.61,2,0,1,1]];
 // 이름, 동체, 배, 꼬리·줄무늬
 const LIV=[['클래식 블루','#f4f6f7','#aeb8c2','#1d4fa0'],['스카이','#a9d4ec','#d7dde2','#24477a'],['루비 레드','#f6f4f2','#c4c4c4','#b3202a'],['포레스트','#f3f5f0','#b9c1b4','#17694a'],['선셋 오렌지','#fbf6ee','#c9c2b8','#e8702a'],['로열 퍼플','#f5f3f8','#bcb8c6','#5b2d8e'],['미드나잇','#252d3d','#151a24','#d4a843'],['실버 골드','#cfd4da','#9aa1aa','#a8832c']];
+LIV.push(['직접 선택','#ffffff','#b9c2cc','#1d4fa0']);
 let acN=0,plKey='';
 function makePlane(n=0,l=0){const[,cw,cb,ct]=LIV[l];const[,sx,sy,sz,eng,deck]=AC[n];
 const F=C.PerInstanceColorAppearance.VERTEX_FORMAT,col=c=>C.Color.fromCssColorString(c),white=col(cw),belly=col(cb),wing=col('#c3cbd2'),dark=col('#1b252e'),blue=col(ct),metal=col('#8d969e');
@@ -200,7 +203,7 @@ for(let i=1;i<=12;i++){dot(-L-i*60,0,'#ffffff',7);dot(L+i*60,0,'#ffffff',7)}
 }
 const flats=new Set();
 // [ICAO, 낮은 번호 활주로, 시설 방향, 시설 거리]
-const RW={ICN:['RKSI','15R',1,500],GMP:['RKSS','14L',-1,250],CJU:['RKPC','07',1,250],HND:['RJTT','16R',-1,300],JFK:['KJFK','04L',1,400],LAX:['KLAX','07R',1,300],LHR:['EGLL','09L',1,400],CDG:['LFPG','09L',1,400],DXB:['OMDB','12L',1,300],SIN:['WSSS','02L',1,400],HKG:['VHHH','07R',1,400],SYD:['YSSY','16R',-1,400],PUS:['RKPK','36L',-1,300],NRT:['RJAA','16R',1,400],KIX:['RJBB','06R',-1,300],TPE:['RCTP','05L',-1,400],BKK:['VTBS','01R',1,400],SFO:['KSFO','10L',1,300],FRA:['EDDF','07C',1,400],AMS:['EHAM','18R',1,400]};
+const RW={ICN:['RKSI','15R',1,500],GMP:['RKSS','14L',-1,250],CJU:['RKPC','07',1,250],HND:['RJTT','16R',-1,300],JFK:['KJFK','04L',1,400],LAX:['KLAX','07R',1,300],LHR:['EGLL','09L',1,400],CDG:['LFPG','09L',1,400],DXB:['OMDB','12L',1,300],SIN:['WSSS','02L',1,400],HKG:['VHHH','07R',1,400],SYD:['YSSY','16R',-1,400],PUS:['RKPK','36L',-1,300],NRT:['RJAA','16R',1,400],KIX:['RJBB','06R',-1,300],TPE:['RCTP','05L',-1,400],BKK:['VTBS','01R',1,400],SFO:['KSFO','10L',1,300],FRA:['EDDF','07C',1,400],AMS:['EHAM','18R',1,400],CJJ:['RKTU','',1,400],TAE:['RKTN','',1,400],FUK:['RJFF','',1,400],CTS:['RJCC','',1,400],PEK:['ZBAA','',1,400],PVG:['ZSPD','',1,400],DAD:['VVDN','',1,400],HAN:['VVNB','',1,400],MNL:['RPLL','',1,400],GUM:['PGUM','',1,400],HNL:['PHNL','',1,400],ORD:['KORD','',1,400],YYZ:['CYYZ','',1,400],FCO:['LIRF','',1,400],MAD:['LEMD','',1,400],IST:['LTFM','',1,400]};
 let exact=false;
 async function loadRunways(){if(exact)return;
 const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);return r};
@@ -264,7 +267,7 @@ V.scene.primitives.add(b);
 // 이 효과가 기기에서 오류를 내면 끄고 계속 실행
 V.scene.renderError.addEventListener(()=>{if(!b.customShader)return;b.customShader=undefined;setTimeout(()=>{document.querySelectorAll('.cesium-widget-errorPanel').forEach(e=>e.remove());V.useDefaultRenderLoop=true},100)})});
 V.creditDisplay.addStaticCredit(new C.Credit('유도로 © OpenStreetMap contributors',true));look();requestAnimationFrame(loop)}
-acN=+$('ac').value;const key=acN+'-'+$('lv').value;if(!plane||plKey!=key){if(plane)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(plane[k]);plane=makePlane(acN,+$('lv').value);plKey=key}
+acN=+$('ac').value;const key=acN+'-'+$('lv').value+($('lv').value==8?LIV[8].join():'');if(!plane||plKey!=key){if(plane)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(plane[k]);plane=makePlane(acN,+$('lv').value);plKey=key}
 H=5.5*AC[acN][3];orb.d=200*Math.max(.6,AC[acN][1]);
 for(const a of[from,to]){if(!a[5]){a[5]=1;airport(a)}}
 say('항로를 불러오는 중');await loadFixes();
@@ -300,6 +303,8 @@ $('cont').onclick=()=>{$('start').style.display='none';pm(false)};
 $('mStart').onclick=()=>screenTo('sSet');$('mLog').onclick=()=>{screenTo('sLog');showLogs()};
 for(const b of document.querySelectorAll('.back'))b.onclick=()=>screenTo('sMain');
 AC.forEach((a,i)=>$('ac').add(new Option(a[0],i)));LIV.forEach((a,i)=>$('lv').add(new Option(a[0],i)));
+for(const i of[1,2,3]){const e=$('c'+i);try{e.value=localStorage['col'+i]||e.value}catch(x){}LIV[8][i]=e.value;
+e.oninput=()=>{LIV[8][i]=e.value;$('lv').value=8;try{localStorage['col'+i]=e.value}catch(x){}}}
 $('env2').onclick=()=>$('envp').style.display='block';
 $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇\n소리 끔':'🔊\n소리 켬'};
 $('env').onclick=()=>$('envp').style.display='block';$('close').onclick=()=>$('envp').style.display='none';
@@ -347,12 +352,12 @@ set(au.wind.g.gain,on?Math.min(.25,s.v*s.v/160000):0);set(au.rain.g.gain,on&&rai
 if(on&&s.air&&s.v<stallV()*1.08&&t-(prev.stall||0)>.35){prev.stall=t;beep(880,.2,.25)}
 if(prev.gear!==undefined&&(prev.gear!=flags.gear||prev.flap!=flags.flap))beep(110,.5,.3);
 if(prev.air&&!s.air)beep(60,.6,.8);
-const ft=(s.alt-H-to[4])*3.281;if(on&&s.air&&s.vs<0&&route(to).d<15000&&window.speechSynthesis)for(const h of[500,100,50,30,10])if(prev.ft>h&&ft<=h)speechSynthesis.speak(new SpeechSynthesisUtterance(String(h)));
+const ft=(s.alt-H-to[4])*3.281;if(on&&s.air&&s.vs<0&&route(to).d<15000&&window.speechSynthesis)for(const h of[500,100,50,30,10])if(prev.ft>h&&ft<=h){const u=new SpeechSynthesisUtterance(String(h)),v=maleVoice();if(v)u.voice=v;u.lang=v?v.lang:'en-US';if(!mute)speechSynthesis.speak(u)};
 prev.gear=flags.gear;prev.flap=flags.flap;prev.air=s.air;prev.ft=ft}
 function crash(t){result('추락');beep(50,1.2,.9);s.dead=true;say('추락: '+t+'. 비행 설정에서 다시 시작하세요')}
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 // 기종별 [무게 t, 날개 면적 m², 최대 추력 kN]
-const PH=[[340,525,1100],[500,845,1350],[300,437,1030],[220,377,640],[240,443,750],[70,123,240],[68,125,235]];
+const PH=[[340,525,1100],[500,845,1350],[300,437,1030],[220,377,640],[240,443,750],[70,123,240],[68,125,235],[187,283,540],[116,185,380],[242,362,632],[380,439,1108],[70,112,208],[61,103,204],[352,517,934],[254,377,680],[82,127,250],[97,128,285]];
 const CL0=[.2,.6,1],CLMAX=[1.45,2,2.5],CDF=[0,.015,.055];
 const stallV=()=>{const[m,S]=PH[acN];return Math.sqrt(2*m*9810/(1.2*S*CLMAX[flags.flap]))};
 let taxi=null;
@@ -490,7 +495,7 @@ V.scene.fog.density=2e-5+fog*8e-4+(wet?2.5e-4:0)}
 // ── AI 항공 교통 · 관제 · 항로 ──
 let ai=[],atc=null,nav=null,fixes=[],routeEnt=null;
 const pt=(a,al,cr)=>move(...move(a[1],a[2],a[3]*R,al),a[3]*R+Math.PI/2,cr);
-const ME='Skyways one two three',NUM=['zero','one','two','three','four','five','six','seven','eight','niner'];
+const ME='Korean Air one two three',NUM=['zero','one','two','three','four','five','six','seven','eight','niner'];
 const spoken=t=>t.replace(/(\d+)([LRC])\b/g,(m,n,x)=>n+' '+{L:'left',R:'right',C:'center'}[x]).replace(/\d/g,d=>' '+NUM[d]+' ').replace(/\s+/g,' ');
 // 기기에 있는 영어 남성 목소리를 우선 선택
 function maleVoice(){const v=speechSynthesis.getVoices().filter(x=>/^en/i.test(x.lang));
@@ -500,7 +505,7 @@ function radio(t){$('atc').textContent='📻 '+t;$('atc').hidden=false;if(mute||
 const u=new SpeechSynthesisUtterance(spoken(t)),v=maleVoice();if(v)u.voice=v;u.lang=v?v.lang:'en-US';u.rate=1.08;u.pitch=.85+Math.random()*.08;
 u.onstart=u.onend=()=>beep(1700,.06,.07);speechSynthesis.speak(u)}
 function clearAI(){for(const p of ai)if(p.pl)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(p.pl[k]);ai=[]}
-function spawn(a,mode,al,cr,wait=0){const n=[2,5,6][ai.length%3];ai.push({a,mode,al,cr,z:0,v:mode=='app'?75:0,wait,n,call:['Korean Air ','Asiana ','Jeju Air '][ai.length%3]+(101+ai.length*111),pl:makePlane(n,(ai.length+1)%8)})}
+function spawn(a,mode,al,cr,wait=0){const n=[2,5,6][ai.length%3];ai.push({a,mode,al,cr,z:0,v:mode=='app'?75:0,wait,n,call:['Asiana ','Jeju Air ','Jin Air '][ai.length%3]+(101+ai.length*111),pl:makePlane(n,(ai.length+1)%8)})}
 // 활주로를 쓰고 있는 AI (착륙 7km 이내 포함)
 const busyBy=a=>ai.find(p=>p.a==a&&(p.mode=='app'&&p.al>-a[6]-7000||p.mode=='line'||['roll','to'].includes(p.mode)&&p.al<a[6]+100));
 function aiStep(p,dt){const a=p.a,L=a[6],side=a[7],td=-L+300;
@@ -561,10 +566,17 @@ let ctl={x:0,y:0};
 function ctlStep(dt){if(!dt)return;const auto=flags.ap||flags.land,dr=(s.r-(s.pr??s.r))/dt,dp=(s.p-(s.pp??s.p))/dt;s.pr=s.r;s.pp=s.p;
 const x=auto?clamp(dr/(9*R)+s.r/(70*R)):clamp(stick.x+tiltIn.x),y=auto?clamp(dp/(2*R)):clamp(stick.y+tiltIn.y),k=Math.min(1,dt*5);
 ctl.x+=(x-ctl.x)*k;ctl.y+=(y-ctl.y)*k;$('knob').style.transform=`translate(${ctl.x*45}px,${ctl.y*45}px)`}
+// 착륙 거리 콜아웃
+let dist={};
+function callouts(){if(!s||s.dead||flags.pause)return;const a=route(to).d<route(from).d?to:from,r=rel(a,s.la,s.lo);
+const pass=(k,v,list,f)=>{for(const[n,t]of list)if(dist[k]>n&&v<=n){f(t);break}dist[k]=v};
+const line=Math.abs(wrap(s.h-a[3]*R))<.5;
+pass('app',s.air&&s.vs<0&&line&&Math.abs(r.cross)<1500?(-a[6]+300-r.along)/1852:undefined,[[1,'One mile'],[2,'Two miles'],[3,'Three miles'],[5,'Five miles'],[10,'Ten miles']],t=>radio(t+' to touchdown.'));
+pass('roll',!s.air&&s.landed&&Math.abs(r.cross)<100?a[6]-r.along:undefined,[[300,'Three hundred'],[600,'Six hundred'],[900,'Nine hundred'],[1500,'Fifteen hundred'],[2000,'Two thousand']],t=>radio(t+' meters remaining.'))}
 // 3D 조종석(747-400, 기장석): Cesium과 별도의 WebGL 층. 단위 m, 눈 위치가 원점
 let K,scr=[],frame3=0;
 // [에어버스, 계기판색, 벽색, 화면 배율, HUD] (AC 순서)
-const CP=[[0,0x8b8173,0x9d958a,1,0],[1,0x5f7486,0x8f99a3,1.15,0],[0,0x7d7468,0xa29a8f,1.12,0],[0,0x4c4f55,0x8d9096,1.3,1],[1,0x3f4b57,0x7f8893,1.32,1],[1,0x56758c,0x9aa0a6,.95,0],[0,0x807c70,0xa8a397,.88,0]];
+const CP=[[0,0x8b8173,0x9d958a,1,0],[1,0x5f7486,0x8f99a3,1.15,0],[0,0x7d7468,0xa29a8f,1.12,0],[0,0x4c4f55,0x8d9096,1.3,1],[1,0x3f4b57,0x7f8893,1.32,1],[1,0x56758c,0x9aa0a6,.95,0],[0,0x807c70,0xa8a397,.88,0],[0,0x7d7468,0xa29a8f,0.95,0],[0,0x7d7468,0xa29a8f,0.92,0],[1,0x56758c,0x9aa0a6,1,0],[1,0x56758c,0x9aa0a6,0.98,0],[1,0x56758c,0x9aa0a6,1.25,0],[0,0x7d7468,0xa29a8f,1.1,1],[0,0x7d7468,0xa29a8f,1.3,0],[0,0x7d7468,0xa29a8f,1.3,1],[0,0x7d7468,0xa29a8f,1.25,0],[1,0x56758c,0x9aa0a6,0.95,0]];
 function buildPit(){const T=THREE,cv=$('pit'),[bus,pc,lc,k,hud]=CP[acN];
 if(K)K.sc.traverse(o=>{if(o.geometry){o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose()}});scr=[];
 const ren=K?K.ren:new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});ren.setClearColor(0,0);ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -688,5 +700,5 @@ cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5*AC[acN][3]
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
 $('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0);drawPit();drawRain()}
-function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none'){step(dt);traffic(dt);ctlStep(dt);if(s.air)s.landed=false;else if(s.landed&&s.v<15&&!s.dead)startTaxiIn()}draw();sky();sound()}requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none'){step(dt);traffic(dt);ctlStep(dt);callouts();if(s.air)s.landed=false;else if(s.landed&&s.v<15&&!s.dead)startTaxiIn()}draw();sky();sound()}requestAnimationFrame(loop)}
 </script></body></html>
