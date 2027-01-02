@@ -31,10 +31,9 @@ button.on{background:#ffb000;color:#000}
 .home h1{font-size:40px}.home label{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .home select,.home input{flex:1;max-width:300px}.home button{padding:14px;font-size:18px}
 #go{background:#ffb000;color:#000;font-weight:700}#envp{z-index:1001}
-#sky{position:fixed;inset:-60%;background:#5b93d1}#c{position:relative}
 </style></head><body>
-<div id="sky"></div><div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v6.1<br>747</div>
+<div id="c"></div><div id="rain"></div>
+<div class="p" id="ver">v6.2<br>747</div>
 <div class="p" id="hud"><div>속도 kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div>
 <div class="p" id="stick"></div>
@@ -44,7 +43,7 @@ button.on{background:#ffb000;color:#000}
 <div class="g"><i>자동</i><button id="ap">🤖 오토파일럿</button><button id="land">🛬 자동착륙</button><button id="skip">⏩ 순항 건너뛰기</button></div></div>
 <div class="p" id="thr">추력<input id="t" type="range" min="0" max="100" value="0"></div>
 <div id="start" style="display:block"><div class="home">
-<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.1</p>
+<h1>✈️ z2hu Flight</h1><p>보잉 747 · v6.2</p>
 <label>출발 공항<select id="from"></select></label>
 <label>도착 공항<select id="to"></select></label>
 <label>Cesium 토큰<input id="tok" type="password"></label>
@@ -146,6 +145,21 @@ for(let y=-28;y<=28;y+=8){dot(-L,y,'#33ff66',7);dot(L,y,'#ff3333',7)}
 for(let i=1;i<=12;i++){dot(-L-i*60,0,'#ffffff',7);dot(L+i*60,0,'#ffffff',7)}
 }
 const flats=new Set();
+// [ICAO, 낮은 번호 활주로, 시설 방향, 시설 거리]
+const RW={ICN:['RKSI','15R',1,500],GMP:['RKSS','14L',-1,250],CJU:['RKPC','07',1,250],HND:['RJTT','16R',-1,300],JFK:['KJFK','04L',1,400],LAX:['KLAX','07R',1,300],LHR:['EGLL','09L',1,400],CDG:['LFPG','09L',1,400],DXB:['OMDB','12L',1,300],SIN:['WSSS','02L',1,400],HKG:['VHHH','07R',1,400],SYD:['YSSY','16R',-1,400]};
+let exact=false;
+async function loadRunways(){if(exact)return;
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);return r};
+const res=await get('https://davidmegginson.github.io/ourairports-data/runways.csv').catch(()=>get('https://cdn.jsdelivr.net/gh/davidmegginson/ourairports-data@main/runways.csv'));
+const ids=Object.values(RW).map(v=>'"'+v[0]+'"'),lines=(await res.text()).split('\n');
+const cells=l=>(l.match(/("[^"]*"|[^,]*)(,|$)/g)||[]).map(v=>v.replace(/,$/,'').replace(/"/g,''));
+const head=cells(lines[0].trim()),rows=lines.filter(l=>ids.some(i=>l.includes(i))).map(l=>Object.fromEntries(cells(l.trim()).map((v,i)=>[head[i],v])));
+for(const a of AP){const code=a[0].split(' ').pop(),cfg=RW[code];if(!cfg||a[5])continue;
+const list=rows.filter(r=>r.airport_ident==cfg[0]&&r.closed!='1'&&r.le_latitude_deg&&r.he_latitude_deg).sort((x,y)=>y.length_ft-x.length_ft);
+const r=list.find(r=>r.le_ident==cfg[1])||list[0];if(!r)continue;
+const m=rw('',+r.le_latitude_deg,+r.le_longitude_deg,+r.he_latitude_deg,+r.he_longitude_deg,cfg[2],cfg[3],Math.max(45,r.width_ft*.3048||45));
+for(const i of[1,2,3,6,7,8,9])a[i]=m[i];a[10]=r.le_ident+'/'+r.he_ident}
+exact=true}
 async function elev(a){const p=[C.Cartographic.fromDegrees(a[2],a[1])];await C.sampleTerrainMostDetailed(T,p);a[4]=p[0].height||0}
 $('go').onclick=async()=>{
 audioStart();prev={};
@@ -153,22 +167,22 @@ try{
 C.Ion.defaultAccessToken=$('tok').value.trim();try{localStorage.tok=C.Ion.defaultAccessToken}catch(e){}
 say('지형을 불러오는 중');
 from=AP[$('from').value];to=AP[$('to').value];
-let ok=true;try{await loadRunways()}catch(e){ok=false}
+let ok=true,why='';try{await loadRunways()}catch(e){ok=false;why=(e&&e.message)||e}
 if(!T){T=await C.createWorldTerrainAsync()}
 for(const a of[from,to]){if(!flats.has(a)){await elev(a);flats.add(a)}}
 if(!V){
-V=new C.Viewer('c',{terrainProvider:T,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,skyBox:false,skyAtmosphere:false,orderIndependentTranslucency:false,contextOptions:{webgl:{alpha:true}}});
-V.scene.backgroundColor=C.Color.TRANSPARENT;
+V=new C.Viewer('c',{terrainProvider:T,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+V.scene.skyBox.show=false;V.scene.skyAtmosphere.show=false;V.scene.sun.show=false;V.scene.moon.show=false;
 V.scene.screenSpaceCameraController.enableInputs=false;V.scene.globe.enableLighting=true;
 C.createOsmBuildingsAsync().then(b=>{const id="mod(Number(${feature['elementId']}),6)";
 b.style=new C.Cesium3DTileStyle({color:{conditions:[["Number(${feature['cesium#estimatedHeight']})>80","color('#7f9fbc')"],[id+"===0","color('#d8cbb3')"],[id+"===1","color('#b8735a')"],[id+"===2","color('#c9c9c4')"],[id+"===3","color('#e6e1d6')"],[id+"===4","color('#9aa7ad')"],["true","color('#c2ad8f')"]]}});
-V.scene.primitives.add(b)});clouds();
+V.scene.primitives.add(b)});
 plane=makePlane();look();requestAnimationFrame(loop)}
 for(const a of[from,to]){if(!a[5]){a[5]=1;airport(a)}}
 const p=move(from[1],from[2],from[3]*R,-from[6]+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
-say(ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 150kt에서 기수를 드세요`:'활주로 데이터를 못 받아 근사 좌표를 사용합니다')
+say(ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 150kt에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why)
 }catch(e){say('불러오기 실패: '+(e&&(e.message||e.statusCode)||e))}};
 function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='🪽 플랩 '+flags.flap;$('gear').textContent=flags.gear?'🛞 기어 내림':'🛞 기어 올림'}
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
@@ -260,16 +274,8 @@ else if(s.alt<=ground+H){
 const f=-s.vs*197;
 if(!rw||!flags.gear||f>900||Math.abs(s.r)>8*R)return crash(!rw?'활주로 밖에 접지':!flags.gear?'기어를 안 내림':'접지 충격 또는 기울기 과다');
 s.air=false;s.alt=ground+H;s.p=Math.max(0,s.p);say(`착륙 성공 (${Math.round(f)}fpm)`)}}
-let cl,clAt;
-function clouds(){cl=V.scene.primitives.add(new C.CloudCollection({noiseDetail:16}))}
-function placeClouds(){if(!cl||clAt===to)return;clAt=to;cl.removeAll();
-for(const a of[from,to])for(let i=0;i<35;i++){const p=move(a[1],a[2],Math.random()*6.28,3000+Math.random()*22000),w=700+Math.random()*1300;
-cl.add({position:C.Cartesian3.fromDegrees(p[1],p[0],a[4]+1400+Math.random()*900),scale:new C.Cartesian2(w,w*.4),maximumSize:new C.Cartesian3(30,14,16),slice:.35})}}
-// 하늘 색: 시각에 따라 바뀌고 지평선을 카메라에 맞춤
-function sky(){const h=+$('hour').value,c=V.camera,H0=innerHeight;
-const col=h<5||h>=20?['#050a18','#0c1830','#1c2c48']:h<8||h>=17?['#31508a','#c98f8a','#f4b878']:['#2f6fc4','#77aee3','#d4e8f7'];
-const off=Math.tan(clamp(c.pitch,-1.3,1.3))/Math.tan(c.frustum.fovy/2)*H0/2,y=50+off/(H0*2.2)*100,e=$('sky');
-e.style.background=`linear-gradient(${col[0]} ${y-30}%,${col[1]} ${y-9}%,${col[2]} ${y}%,${col[2]} 100%)`;e.style.transform=`rotate(${-c.roll}rad)`}
+// 하늘 색: 시각에 따라 바뀜
+function sky(){const h=+$('hour').value;V.scene.backgroundColor=C.Color.fromCssColorString(h<5||h>=20?'#0c1830':h<8||h>=17?'#c9968c':'#79b0e6')}
 function draw(){
 const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p+(s.air?3*R:0);
 plane.set(C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(s.h-Math.PI/2,pitch,s.r)),flags.gear,flags.flap,!!flags.spoil,!cockpit);const cam=V.camera;
@@ -278,5 +284,5 @@ cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5),orientati
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
 $('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0)}
-function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();placeClouds();sky();sound()}requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();sky();sound()}requestAnimationFrame(loop)}
 </script></body></html>
