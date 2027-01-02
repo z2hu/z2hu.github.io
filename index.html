@@ -46,8 +46,8 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 .tiles{display:flex;justify-content:center;gap:16px;margin-top:24px}.tiles button{width:140px;height:140px;font-size:18px}
 [hidden]{display:none!important}#sSet,#sLog{display:flex;flex-direction:column;gap:12px}#logs{display:flex;flex-direction:column;gap:8px}#logs button{text-align:left;font-size:15px;white-space:pre-line}
 </style></head><body>
-<div id="c"></div><div id="rain"></div>
-<div class="p" id="ver">v8.0</div>
+<div id="c"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><div id="rain"></div>
+<div class="p" id="ver">v8.1</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="stick"></div>
 <button id="pause">⏸</button>
@@ -281,7 +281,7 @@ if(k=='ap'&&flags.ap){flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.ma
 if(k=='land'&&flags.land){if(route(to).d>30000){flags.land=false;say('목적지 16NM 안에서 켜세요')}else{flags.ap=false;flags.gear=true;flags.flap=2}}ui()};
 $('flap').onclick=()=>{if(s){flags.flap=(flags.flap+1)%3;ui()}};
 $('gear').onclick=()=>{if(s&&s.air){flags.gear=!flags.gear;ui()}};
-$('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?0:-.2;$('view').textContent=cockpit?'👁\n외부':'👁\n조종석'};
+$('view').onclick=()=>{cockpit=!cockpit;orb.h=0;orb.p=cockpit?-.12:-.2;$('view').textContent=cockpit?'👁\n외부':'👁\n조종석'};
 const pm=o=>{if(!s)return;flags.pause=o;$('pm').style.display=o?'flex':'none';ui()};
 $('pause').onclick=()=>pm(true);$('resume').onclick=()=>pm(false);
 $('menu').onclick=()=>{$('pm').style.display='none';screenTo('sMain');$('start').style.display='block';$('cont').hidden=!s};
@@ -397,6 +397,51 @@ if(!rw||!flags.gear||fpm>900||Math.abs(s.r)>8*R)return crash(!rw?'활주로 밖�
 s.air=false;s.alt=ground+H;s.g=s.q=0;s.p=clamp(s.p,0,12*R);result('착륙 성공');say(`착륙 성공 (${Math.round(fpm)}fpm)`)}}
 // 하늘 색: 시각에 따라 바뀜
 function sky(){const h=+$('hour').value;V.scene.backgroundColor=C.Color.fromCssColorString(h<5||h>=20?'#0c1830':h<8||h>=17?'#c9968c':'#79b0e6')}
+// 조종석: 창틀, 계기판, 실제 값으로 움직이는 계기
+function drawPit(){const cv=$('pit');cv.style.display=cockpit?'block':'none';if(!cockpit)return;
+const W=innerWidth,Hh=innerHeight,k=Math.min(window.devicePixelRatio||1,2);if(cv.width!=W*k||cv.height!=Hh*k){cv.width=W*k;cv.height=Hh*k}
+const g=cv.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,Hh);
+g.save();g.translate(clamp(-orb.h,-1,1)*W*.35,0);
+const poly=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach(([x,y],i)=>g[i?'lineTo':'moveTo'](x*W,y*Hh));g.closePath();g.fill()};
+const box=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const text=(t,x,y,size=12,c='#fff')=>{g.fillStyle=c;g.font=`bold ${size}px system-ui`;g.textAlign='center';g.fillText(t,x,y)};
+const line=(c,x1,y1,x2,y2,w=1)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+// 천장과 창틀
+poly('#33404c',[[-.4,0],[1.4,0],[1.4,.03],[.72,.09],[.28,.09],[-.4,.03]]);
+poly('#6f8799',[[-.4,.02],[.04,.04],[.25,.57],[.18,.62],[-.4,.3]]);poly('#42525f',[[.04,.04],[.08,.05],[.27,.56],[.25,.57]]);
+poly('#6f8799',[[1.4,.02],[.96,.04],[.75,.57],[.82,.62],[1.4,.3]]);poly('#42525f',[[.96,.04],[.92,.05],[.73,.56],[.75,.57]]);
+poly('#5b7183',[[.49,.08],[.51,.08],[.515,.55],[.485,.55]]);
+// 옆벽, 계기판, 덮개
+poly('#25303a',[[-.4,.3],[.18,.62],[.18,1],[-.4,1]]);poly('#25303a',[[1.4,.3],[.82,.62],[.82,1],[1.4,1]]);
+poly('#161c22',[[.17,.62],[.27,.54],[.73,.54],[.83,.62]]);poly('#5f7f95',[[.17,.62],[.83,.62],[.83,1],[.17,1]]);
+// 자동조종 패널
+const ap=[['SPD',flags.ap?Math.round(flags.spdh*1.944):'---'],['HDG',Math.round(s.h/R+360)%360],['ALT',flags.ap?Math.round((flags.hold-to[4])*3.281):'-----'],['A/P',flags.land?'LAND':flags.ap?'ON':'OFF']];
+ap.forEach(([n,v],i)=>{const x=W*(.34+i*.107);box('#27343f',x-W*.045,Hh*.558,W*.09,Hh*.05);text(n,x,Hh*.575,9,'#ccd');text(v,x,Hh*.6,13,'#fa3')});
+const size=Math.min(W*.19,Hh*.26),top=Hh*.64,ias=s.v*1.944,alt=(s.alt-H-to[4])*3.281,pitch=(s.p+(s.air?s.aoa||0:0))/R,rt=route(to);
+const screen=(x,draw)=>{box('#222b33',x-5,top-5,size+10,size+10);g.save();g.beginPath();g.rect(x,top,size,size);g.clip();box('#05080b',x,top,size,size);draw(x+size/2,top+size/2);g.restore()};
+// 주 비행 계기
+screen(W*.22,(cx,cy)=>{g.save();g.translate(cx,cy);g.rotate(-s.r);const o=pitch*size/45;
+box('#2f8fe0',-size,-size*2+o,size*2,size*2);box('#8a5a2b',-size,o,size*2,size*2);line('#fff',-size,o,size,o,2);
+for(let d=-20;d<=20;d+=10)if(d){const y=o-d*size/45;line('#fff',-size*.14,y,size*.14,y);text(Math.abs(d),-size*.2,y+4,9)}g.restore();
+line('#fd0',cx-size*.28,cy,cx-size*.08,cy,4);line('#fd0',cx+size*.08,cy,cx+size*.28,cy,4);
+for(const[x,v,n]of[[cx-size*.38,ias,'IAS'],[cx+size*.36,alt,'ALT']]){box('#000c',x-size*.12,cy-11,size*.24,22);text(Math.round(v),x,cy+5,13,'#4f6');text(n,x,top+14,9)}
+box('#000c',cx-size*.5,top+size-18,size,18);text('HDG '+Math.round(s.h/R+360)%360+'   V/S '+Math.round(s.vs*19.7)*10,cx,top+size-5,10)});
+// 항법 화면: 위쪽이 현재 방위
+screen(W*.78-size,(cx,cy)=>{const oy=top+size*.85,r=size*.68,nm=rt.d/1852,range=nm>40?Math.ceil(nm/20)*20:nm>10?40:10;
+g.strokeStyle='#789';g.lineWidth=1;for(const q of[.5,1]){g.beginPath();g.arc(cx,oy,r*q,Math.PI*1.17,Math.PI*1.83);g.stroke()}
+const b=rt.b-s.h,d=Math.min(1,nm/range)*r,x=cx+Math.sin(b)*d,y=oy-Math.cos(b)*d;line('#e4e',cx,oy,x,y,2);
+const rb=to[3]*R-s.h;line('#fff',x-Math.sin(rb)*10,y+Math.cos(rb)*10,x+Math.sin(rb)*10,y-Math.cos(rb)*10,4);
+text('▲',cx,oy+6,14,'#fd0');text(to[0].split(' ').pop()+' '+nm.toFixed(1)+'NM',cx,top+14,11,'#4f6');text(range+' NM',cx+size*.34,top+size-6,9,'#9ab')});
+// 엔진 화면
+const es=size*.9,ex=W/2-es/2,n=AC[acN][4],thr=$('t').value/100;box('#222b33',ex-4,top-4,es+8,es+8);box('#05080b',ex,top,es,es);
+for(let i=0;i<n;i++){const x=ex+es*(i+.5)/n,y=top+es*.28,r=es/n*.34;g.strokeStyle='#567';g.lineWidth=3;g.beginPath();g.arc(x,y,r,Math.PI*.8,Math.PI*2.2);g.stroke();
+g.strokeStyle='#4f6';g.beginPath();g.arc(x,y,r,Math.PI*.8,Math.PI*(.8+1.4*(s.eng??thr)));g.stroke();text(Math.round(22+(s.eng??thr)*78),x,y+4,11)}
+text('N1 %',ex+es/2,top+es*.55,10,'#9ab');text('FLAPS '+flags.flap+(flags.spoil?'  SPLR':''),ex+es/2,top+es*.72,12,'#4f6');
+text(flags.gear?'▼ ▼ ▼  GEAR':'GEAR UP',ex+es/2,top+es*.9,12,flags.gear?'#4f6':'#fa3');
+// 추력 레버
+const ty=top+size+14,th=Hh-ty;box('#2b3945',W/2-70,ty,140,th);
+for(let i=0;i<n;i++){const x=W/2-52+104*i/Math.max(1,n-1),y=ty+th*.75-thr*th*.55;line('#0b0f13',x,ty+th*.85,x,y,9);box('#d7dde2',x-11,y-9,22,14)}
+g.restore()}
 function draw(){
 const pos=C.Cartesian3.fromDegrees(s.lo,s.la,s.alt),pitch=s.p;
 plane.set(C.Transforms.headingPitchRollToFixedFrame(pos,new C.HeadingPitchRoll(s.h-Math.PI/2,pitch,s.r)),flags.gear,flags.flap,!!flags.spoil,!cockpit);const cam=V.camera;
@@ -404,6 +449,6 @@ if(cockpit){cam.lookAtTransform(C.Matrix4.IDENTITY);const p=move(s.la,s.lo,s.h,2
 cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5*AC[acN][3]),orientation:{heading:s.h+orb.h,pitch:pitch+orb.p,roll:s.r}})}
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
-$('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0)}
+$('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0);drawPit()}
 function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();sky();sound()}requestAnimationFrame(loop)}
 </script></body></html>
