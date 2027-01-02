@@ -48,7 +48,7 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 [hidden]{display:none!important}#sSet,#sLog{display:flex;flex-direction:column;gap:12px}#logs{display:flex;flex-direction:column;gap:8px}#logs button{text-align:left;font-size:15px;white-space:pre-line}
 </style></head><body>
 <div id="c"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><canvas id="rain"></canvas>
-<div class="p" id="ver">v9.0</div>
+<div class="p" id="ver">v9.1</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
 <div class="p" id="msg"></div><div class="p" id="stick"></div>
 <button id="pause">⏸</button>
@@ -423,43 +423,71 @@ V.scene.renderError.addEventListener(()=>{if(!skyFx)return;V.scene.postProcessSt
 V.scene.fog.density=2e-5+$('fog').value*8e-6+(wet?2.5e-4:0)}
 let skyFx;
 
-// 3D 조종석(보잉, 기장석): Cesium과 별도의 WebGL 층. 단위 m, 눈 위치가 원점
+// 3D 조종석(747-400, 기장석): Cesium과 별도의 WebGL 층. 단위 m, 눈 위치가 원점
 let K,scr=[],frame3=0;
 function buildPit(){const T=THREE,cv=$('pit'),ren=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true});ren.setClearColor(0,0);ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
 const sc=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.03,20);cam.rotation.order='YXZ';
-const hemi=new T.HemisphereLight(0xffffff,0x443a30,.95);sc.add(hemi);const sun=new T.DirectionalLight(0xffffff,.35);sun.position.set(-1,2,-1);sc.add(sun);
-const M=c=>new T.MeshLambertMaterial({color:c}),panel=M(0x8b8173),dark=M(0x1b1c1e),frame=M(0x6f685d),trim=M(0x3a3833),black=M(0x08090a),white=M(0xe8e4da);
+const hemi=new T.HemisphereLight(0xffffff,0x554a40,.95);sc.add(hemi);const sun=new T.DirectionalLight(0xffffff,.35);sun.position.set(-1,2,1);sc.add(sun);
+const M=c=>new T.MeshLambertMaterial({color:c,side:T.DoubleSide}),panel=M(0x8b8173),liner=M(0x9d958a),roof=M(0x77706a),floor=M(0x2b2a29),dark=M(0x1b1c1e),frame=M(0x55504a),trim=M(0x3a3833),black=M(0x08090a),white=M(0xe8e4da),wool=M(0x8a7a5c),red=M(0xa32a22);
 const add=(geo,m,x,y,z,p=sc)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);p.add(o);return o};
 const box=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(r,h,m,x,y,z,p)=>add(new T.CylinderGeometry(r,r,h,14),m,x,y,z,p);
 const beam=(a,b,w,m=frame)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),o=box(w,w,A.distanceTo(B),m,0,0,0);o.position.copy(A).add(B).multiplyScalar(.5);o.lookAt(B);return o};
-// 앞창, 가운데 기둥, 옆창 (왼쪽은 기장, 오른쪽은 부기장)
-for(const[x0,d]of[[.53,-1],[.53,1]]){const X=v=>x0+d*v;
-beam([X(0),-.24,-.98],[X(0),.36,-.8],.05);
-beam([X(.86),-.25,-.9],[X(.8),.37,-.72],.075);
-beam([X(0),.37,-.8],[X(.8),.38,-.72],.08);beam([X(0),-.255,-.99],[X(.86),-.255,-.9],.045,trim);
-beam([X(.8),.37,-.72],[X(1.22),.36,-.08],.075);beam([X(.86),-.25,-.9],[X(1.28),-.23,-.12],.06,trim);
-beam([X(1.22),.36,-.08],[X(1.28),-.23,-.12],.08);beam([X(1.22),.36,-.08],[X(1.25),.36,.55],.07);beam([X(1.28),-.23,-.12],[X(1.3),-.23,.55],.06,trim);
-box(.08,.9,1.6,panel,X(1.36),-.72,-.1);box(.16,.05,.55,trim,X(1.2),-.4,-.25);box(.06,.1,.03,black,X(1.19),.02,-.3)}
-// 천장과 오버헤드 패널
-box(3.2,.06,1.6,panel,.53,.55,.1);box(3,.16,.08,frame,.53,.47,-.74);
-const oh=box(.75,.04,.7,trim,.53,.5,-.42);oh.rotation.x=.25;
-for(let i=0;i<7;i++)for(let j=0;j<6;j++){box(.045,.012,.045,(i+j)%3?black:white,.26+i*.09,.47+j*.012,-.62+j*.085)}
-// 글레어실드와 계기판
-box(1.9,.045,.3,dark,.53,-.265,-.9);box(1.5,.085,.03,trim,.4,-.325,-.765);
-box(1.9,.36,.04,panel,.53,-.54,-.84);box(1.9,.7,.05,trim,.53,-1.05,-.8);
+// 점들을 잇는 면
+const face=(m,...p)=>{const v=[];for(let i=1;i<p.length-1;i++)for(const q of[p[0],p[i],p[i+1]])v.push(new T.Vector3(...q));const g=new T.BufferGeometry().setFromPoints(v);g.computeVertexNormals();return add(g,m,0,0,0)};
+// 창틀 윤곽: [중심에서 거리, 아래 z, 위 거리, 위 z]. 창문 말고는 전부 막힌 껍데기
+const half=[[.86,-.9,.8,-.72],[1.28,-.12,1.22,-.08],[1.3,.38,1.24,.38],[1.3,.9,1.24,.9]];
+const ring=[...half.slice().reverse().map(h=>[1,h]),[0,[0,-.99,0,-.8]],...half.map(h=>[-1,h])].map(([d,[a,z,b,tz]])=>{const x=.53+d*a,tx=.53+d*b;
+return{s:[x,-.25,z],t:[tx,.37,tz],f:[x,-1.3,z],c:[.53+(tx-.53)*.45,.66,tz*.5+.2]}});
+const n=ring.length,mid=[.53,-1.3,0],top=[.53,.68,.15];
+for(let i=0;i<n-1;i++){const a=ring[i],b=ring[i+1],solid=i==0||i==n-2;
+face(liner,a.f,b.f,b.s,a.s);face(roof,a.t,b.t,b.c,a.c);face(roof,a.c,b.c,top);face(floor,a.f,b.f,mid);
+if(solid)face(liner,a.s,b.s,b.t,a.t);
+beam(a.s,b.s,.05,trim);beam(a.t,b.t,.055)}
+for(let i=1;i<n-1;i++)beam(ring[i].s,ring[i].t,i==4?.045:.055);
+const L=ring[n-1],Rr=ring[0];face(liner,L.f,Rr.f,Rr.s,Rr.t,Rr.c,top,L.c,L.t,L.s);face(floor,L.f,Rr.f,mid);
+// 스위치가 빼곡한 패널 그림
+const tex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);return new T.CanvasTexture(c)};
+const switches=(cols,rows,bg='#6d665c')=>tex(cols*40,rows*40,(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);
+for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){const x=i*40,y=j*40,k=(i*7+j*3)%5;g.strokeStyle='#d8d2c4';g.strokeRect(x+3,y+3,34,34);g.fillStyle='#ddd';g.fillRect(x+10,y+7,20,3);
+g.fillStyle='#111';g.beginPath();if(k<2)g.arc(x+20,y+24,9,0,7);else g.rect(x+11,y+15,18,19);g.fill();g.fillStyle=k==0?'#eee':k==2?'#fa3':k==3?'#4d7':'#999';g.fillRect(x+18,y+17,4,11)}});
+const plate=(w,h,t,x,y,z,rx=0,ry=0)=>{const o=add(new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map:t,side:T.DoubleSide}),x,y,z);o.rotation.order='YXZ';o.rotation.set(rx,ry,0);return o};
+// 오버헤드 패널, 뒷벽 차단기, 옆 콘솔
+plate(.74,.8,switches(12,14),.53,.5,-.38,1.93);
+for(const x of[-.02,1.08])plate(.5,.75,switches(10,14,'#4b4741'),x,-.05,.88,0,Math.PI);
+for(const[x,d]of[[-.62,1],[1.68,-1]]){box(.22,.6,1.1,panel,x,-.9,.1);plate(.2,.5,switches(4,10),x,-.595,-.15,-Math.PI/2);cyl(.035,.06,black,x+d*.03,-.56,.27);box(.04,.16,.04,black,x+d*.03,-.52,-.48)}
+// 글레어실드(앞으로 튀어나온 차양)와 계기판, 그 아래 앞벽
+box(1.86,.04,.27,black,.53,-.27,-.875);box(1.86,.035,.04,black,.53,-.285,-.735);
+box(1.2,.085,.03,trim,.53,-.328,-.765);
+box(1.72,.29,.04,panel,.53,-.5,-.835);
+face(panel,[-.75,-.64,-.84],[1.81,-.64,-.84],[1.81,-1.3,-.92],[-.75,-1.3,-.92]);
 const screen=(w,h,px,py,x,y,z)=>{const c=document.createElement('canvas');c.width=px;c.height=py;const t=new T.CanvasTexture(c);t.minFilter=T.LinearFilter;
-box(w+.018,h+.018,.012,black,x,y,z-.009);add(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}),x,y,z);scr.push({g:c.getContext('2d'),t,w:px,h:py})};
-screen(.2,.2,256,256,-.115,-.47,-.805);screen(.2,.2,256,256,.105,-.47,-.805);screen(.24,.2,300,256,.45,-.47,-.805);
-screen(.5,.062,640,80,.25,-.325,-.748);
-for(const x of[.57,.62,.7,.77]){const k=add(new T.CylinderGeometry(.016,.016,.025,14),black,x,-.325,-.745);k.rotation.x=Math.PI/2}
-// 중앙 페데스탈과 추력 레버
-const ped=box(.34,.14,.55,trim,.53,-.72,-.55);ped.rotation.x=.12;
-const lever=n=>{const g=[];for(let i=0;i<n;i++){const o=new T.Group();o.position.set(.53+(i-(n-1)/2)*.055,-.68,-.58);sc.add(o);box(.012,.16,.018,white,0,.08,0,o);box(.045,.035,.04,white,0,.165,0,o);g.push(o)}return g};
+const m=new T.MeshBasicMaterial({map:t});box(w+.016,h+.016,.012,black,x,y,z-.009);add(new T.PlaneGeometry(w,h),m,x,y,z);scr.push({g:c.getContext('2d'),t,w:px,h:py});return m};
+const copy=(m,w,h,x,y,z)=>{box(w+.016,h+.016,.012,black,x,y,z-.009);add(new T.PlaneGeometry(w,h),m,x,y,z)};
+const pfd=screen(.2,.2,256,256,-.115,-.47,-.805),nd=screen(.2,.2,256,256,.105,-.47,-.805);screen(.22,.188,300,256,.53,-.47,-.805);
+screen(.5,.062,640,80,.53,-.325,-.748);copy(nd,.2,.2,.955,-.47,-.805);copy(pfd,.2,.2,1.175,-.47,-.805);
+for(const x of[.07,.99])plate(.14,.065,switches(5,2,'#4b4741'),x,-.325,-.748);
+for(const x of[.31,.75])plate(.13,.19,switches(3,5),x,-.47,-.813);
+for(const x of[.33,.4,.66,.73])cyl(.014,.022,black,x,-.338,-.737).rotation.x=Math.PI/2;
+// 페데스탈: 하부 EICAS, CDU 2대, 무전기, 추력·플랩·스피드브레이크 레버
+box(.44,.62,.52,trim,.53,-1.02,-.55);
+const cdu=tex(128,176,g=>{g.fillStyle='#45413b';g.fillRect(0,0,128,176);g.fillStyle='#021006';g.fillRect(14,8,100,68);g.fillStyle='#4f6';g.font='11px monospace';['  ACT RTE 1','ORIGIN   DEST','RKSI    RKSS','RUNWAY','<INDEX  PERF>'].forEach((t,i)=>g.fillText(t,18,22+i*12));
+g.fillStyle='#ddd';for(let i=0;i<5;i++)for(let j=0;j<8;j++)g.fillRect(14+i*21,86+j*11,14,7)});
+for(const x of[.39,.67])plate(.13,.18,cdu,x,-.65,-.69,-1.05);
+plate(.12,.12,tex(128,128,g=>{g.fillStyle='#04070b';g.fillRect(0,0,128,128);g.strokeStyle='#4f6';g.fillStyle='#fff';g.font='12px sans-serif';for(let i=0;i<4;i++){g.strokeRect(10+i*29,20,18,70);g.fillRect(10+i*29,55,18,3)}g.fillText('ENG  OIL  VIB',20,115)}),.53,-.65,-.7,-1.05);
+plate(.42,.3,switches(8,6,'#4b4741'),.53,-.705,-.44,-Math.PI/2);
+const lever=k=>{const g=[];for(let i=0;i<k;i++){const o=new T.Group();o.position.set(.53+(i-(k-1)/2)*.048,-.72,-.54);sc.add(o);box(.012,.16,.018,white,0,.08,0,o);box(.04,.036,.05,white,0,.165,0,o);g.push(o)}return g};
 const levers={2:lever(2),4:lever(4)};
-// 조종간(요크)
-const yoke=x=>{const col=new T.Group();col.position.set(x,-1,-.62);sc.add(col);box(.05,.44,.05,trim,0,.2,0,col);
-const w=new T.Group();w.position.set(0,.43,.03);col.add(w);box(.24,.035,.035,black,0,-.02,0,w);for(const d of[-1,1]){const h=box(.035,.13,.035,black,d*.13,.03,0,w);h.rotation.z=-d*.25}box(.09,.055,.04,dark,0,0,.005,w);return{col,w}};
+for(const[x,m]of[[.38,black],[.68,white]]){box(.014,.11,.02,trim,x,-.66,-.52);box(.055,.025,.035,m,x,-.6,-.52)}
+for(const x of[.50,.56])box(.02,.05,.02,red,x,-.69,-.42);
+// 조종간(보잉 W형)
+const yoke=x=>{const col=new T.Group();col.position.set(x,-1.05,-.6);sc.add(col);box(.055,.44,.06,trim,0,.2,0,col);
+const w=new T.Group();w.position.set(0,.43,.03);col.add(w);box(.1,.07,.05,dark,0,0,0,w);
+for(const d of[-1,1]){box(.1,.03,.035,black,d*.09,-.02,0,w).rotation.z=-d*.2;box(.035,.13,.04,black,d*.15,.035,0,w).rotation.z=-d*.15;box(.055,.025,.04,black,d*.14,.105,0,w)}
+box(.05,.04,.004,white,0,.005,.028,w);return{col,w}};
 const yokes=[yoke(0),yoke(1.06)];
+// 조종석 의자
+for(const x of[0,1.06]){box(.46,.1,.46,wool,x,-.88,.08);box(.44,.72,.11,wool,x,-.5,.36);box(.24,.17,.09,dark,x,-.03,.38);box(.12,.38,.12,black,x,-1.12,.1);for(const d of[-1,1])box(.06,.05,.36,dark,x+d*.27,-.62,.14)}
 // 와이퍼
 const wipers=[0,1.06].map(x=>{const o=new T.Group();o.position.set(x,-.24,-.95);sc.add(o);box(.012,.4,.01,black,0,.2,0,o);o.rotation.z=1.4;return o});
 K={ren,sc,cam,hemi,levers,yokes,wipers}}
