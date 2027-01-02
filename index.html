@@ -46,11 +46,12 @@ button.on{background:rgba(255,176,0,.85);color:#000}
 #stick{right:96px;bottom:76px;background:rgba(0,0,0,.3);border-color:#fff7}
 .tiles{display:flex;justify-content:center;gap:16px;margin-top:24px}.tiles button{width:140px;height:140px;font-size:18px}
 [hidden]{display:none!important}#sSet,#sLog{display:flex;flex-direction:column;gap:12px}#logs{display:flex;flex-direction:column;gap:8px}#logs button{text-align:left;font-size:15px;white-space:pre-line}
+#knob{position:absolute;left:45px;top:45px;width:56px;height:56px;border-radius:50%;background:rgba(255,176,0,.6);pointer-events:none}
 </style></head><body>
 <div id="c"></div><canvas id="pit" style="position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none"></canvas><canvas id="rain"></canvas>
-<div class="p" id="ver">v10.1</div>
+<div class="p" id="ver">v11.1</div>
 <div class="p" id="hud"><div>IAS kt<b id="spd">0</b></div><div>고도 ft<b id="alt">0</b></div><div>방위<b id="hdg">0</b></div><div>승강 fpm<b id="vs">0</b></div><div>목적지 NM<b id="dst">0</b></div></div>
-<div class="p" id="msg"></div><div class="p" id="stick"></div>
+<div class="p" id="msg"></div><div class="p" id="atc" hidden style="top:52px;left:20%;right:20%;text-align:center;color:#7df;font-size:13px"></div><div class="p" id="stick"><i id="knob"></i></div>
 <button id="pause">⏸</button>
 <div id="lc"><button id="push" hidden>푸시백</button><button id="ap">A/P</button><button id="land">자동
 착륙</button><button id="skip">순항
@@ -241,7 +242,7 @@ say('지형을 불러오는 중');
 from=AP[$('from').value];to=AP[$('to').value];
 let ok=true,why='';try{await loadRunways()}catch(e){ok=false;why=(e&&e.message)||e}
 if(!T){T=await C.createWorldTerrainAsync();flatten(T)}
-say('실제 유도로를 불러오는 중');for(const a of[from,to])await loadOSM(a);
+say('실제 유도로를 불러오는 중');for(const a of[from,to])await loadOSM(a);atc=null;
 for(const a of[from,to]){if(!flats.has(a)){await elev(a);flats.add(a)}}
 if(!V){
 V=new C.Viewer('c',{terrainProvider:T,animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
@@ -264,10 +265,11 @@ V.creditDisplay.addStaticCredit(new C.Credit('유도로 © OpenStreetMap contrib
 acN=+$('ac').value;const key=acN+'-'+$('lv').value;if(!plane||plKey!=key){if(plane)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(plane[k]);plane=makePlane(acN,+$('lv').value);plKey=key}
 H=5.5*AC[acN][3];orb.d=200*Math.max(.6,AC[acN][1]);
 for(const a of[from,to]){if(!a[5]){a[5]=1;airport(a)}}
+say('항로를 불러오는 중');await loadFixes();
 const p=move(from[1],from[2],from[3]*R,-from[6]+150);
 s={la:p[0],lo:p[1],alt:from[4]+H,h:from[3]*R,v:0,p:0,g:0,q:0,eng:0,r:0,vs:0,air:false,dead:false};
 flags={flap:1,gear:true};$('t').value=0;$('start').style.display='none';setHour();ui();
-clearTaxi();if($('st').value=='gate')startTaxi();saveRec();$('pm').style.display='none';say(taxi?(from[11]?`주기장 ${from[11].ref} (실제 유도로). 푸시백을 누르세요`:'실제 유도로를 못 받아 간이 경로를 씁니다. 푸시백을 누르세요'):ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(stallV()*2.15)}kt 부근에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why)
+clearTaxi();if($('st').value=='gate')startTaxi();startTraffic();saveRec();$('pm').style.display='none';say(`항로: ${[from[0].split(' ').pop(),...fixes.map(f=>f.id),to[0].split(' ').pop()].join(' → ')}`+' / '+(taxi?(from[11]?`주기장 ${from[11].ref} (실제 유도로). 푸시백을 누르세요`:'간이 유도로입니다. 푸시백을 누르세요'):ok?`${from[0]} 활주로 ${from[10]||''}. 추력을 올리고 ${Math.round(stallV()*2.15)}kt 부근에서 기수를 드세요`:'활주로 데이터를 못 받았습니다: '+why))
 }catch(e){say('불러오기 실패: '+(e&&(e.message||e.statusCode)||e))}busy=false};
 // 비행 기록
 const KEYS=['from','to','ac','lv','hour','fog','wind','wdir','turb'];
@@ -282,8 +284,8 @@ b.textContent=`${AP[r.from][0]} → ${AP[r.to][0]}\n${AC[r.ac][0]} · ${LIV[r.lv
 b.onclick=()=>{for(const k of KEYS)$(k).value=r[k]??'0';$('rain').style.display=r.rain?'block':'none';screenTo('sSet');$('go').onclick()};box.appendChild(b)}}
 function ui(){for(const k of['spoil','brk','rev','ap','land','pause'])$(k).className=flags[k]?'on':'';$('flap').textContent='플랩\n'+flags.flap;$('gear').textContent=flags.gear?'기어\n내림':'기어\n올림'}
 for(const k of['spoil','brk','rev','ap','land','pause'])$(k).onclick=()=>{if(!s)return;flags[k]=!flags[k];
-if(k=='ap'&&flags.ap){flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.max(s.v,130);say('목적지 방향, 고도, 속도를 유지합니다')}
-if(k=='land'&&flags.land){if(route(to).d>30000){flags.land=false;say('목적지 16NM 안에서 켜세요')}else{flags.ap=false;flags.gear=true;flags.flap=2}}ui()};
+if(k=='ap'&&flags.ap){nav=null;flags.land=false;flags.hold=Math.max(s.alt,from[4]+1500);flags.spdh=Math.max(s.v,130);say('항로를 따라 활주로까지 비행합니다')}
+if(k=='land'&&flags.land){if(aligned()){flags.ap=false;flags.gear=true;flags.flap=2}else{flags.land=false;flags.ap=true;flags.hold=Math.max(s.alt,to[4]+870);flags.spdh=Math.max(s.v,130);nav=null;say('먼저 활주로에 정렬한 뒤 자동착륙합니다')}}ui()};
 $('push').onclick=()=>{if(taxi&&taxi.stage=='gate'){taxi.stage='push';$('push').hidden=true;say('푸시백 중')}};
 $('flap').onclick=()=>{if(s){flags.flap=(flags.flap+1)%3;ui()}};
 $('gear').onclick=()=>{if(s&&s.air){flags.gear=!flags.gear;ui()}};
@@ -402,8 +404,7 @@ let ix=clamp(stick.x+tiltIn.x),iy=clamp(stick.y+tiltIn.y),thr=$('t').value/100;
 const[mt,S,Tm]=PH[acN],m=mt*1000,W=m*9.81,f=flags.flap,stall=stallV(),rt=route(to),r2=rel(to,s.la,s.lo);
 const rho=1.225*Math.exp(-Math.max(0,s.alt)/8500),qS=Math.max(1,.5*rho*s.v*s.v*S);
 let tr=ix*35*R,tp=null;
-if(flags.ap&&s.air){tr=clamp(wrap(rt.b-s.h)*1.5,-25*R,25*R);tp=clamp((flags.hold-s.alt)/2000,-6*R,8*R);thr=clamp(.45+(flags.spdh-s.v)*.05,0,1);$('t').value=thr*100;
-if(rt.d<25000)say('목적지에 접근 중입니다. 자동착륙을 켜세요')}
+if(flags.ap&&s.air){const o=apStep();if(o){[tr,tp,thr]=o;$('t').value=thr*100}}
 if(flags.land){const dist=-to[6]+300-r2.along,agl=s.alt-H-to[4];
 tr=clamp(wrap(to[3]*R+clamp(-r2.cross/600,-.7,.7)-s.h)*1.5,-25*R,25*R);
 tp=agl<18?-.8*R:clamp(-3*R+(Math.max(0,dist)*.0524-agl)/900,-7*R,4*R);
@@ -474,6 +475,72 @@ V.scene.renderError.addEventListener(()=>{if(!skyFx)return;V.scene.postProcessSt
 V.scene.fog.density=2e-5+$('fog').value*8e-6+(wet?2.5e-4:0)}
 let skyFx;
 
+// ── AI 항공 교통 · 관제 · 항로 ──
+let ai=[],atc=null,nav=null,fixes=[],routeEnt=null;
+const pt=(a,al,cr)=>move(...move(a[1],a[2],a[3]*R,al),a[3]*R+Math.PI/2,cr);
+function radio(t){$('atc').textContent='📻 '+t;$('atc').hidden=false;if(!mute&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=1.15;speechSynthesis.speak(u)}}
+function clearAI(){for(const p of ai)if(p.pl)for(const k of['body','gear','flap','spoil'])V.scene.primitives.remove(p.pl[k]);ai=[]}
+function spawn(a,mode,al,cr,wait=0){const n=[2,5,6][ai.length%3];ai.push({a,mode,al,cr,z:0,v:mode=='app'?75:0,wait,n,call:['대한','아시아나','제주'][ai.length%3]+(101+ai.length*111),pl:makePlane(n,(ai.length+1)%8)})}
+// 활주로를 쓰고 있는 AI (착륙 7km 이내 포함)
+const busyBy=a=>ai.find(p=>p.a==a&&(p.mode=='app'&&p.al>-a[6]-7000||p.mode=='line'||['roll','to'].includes(p.mode)&&p.al<a[6]+100));
+function aiStep(p,dt){const a=p.a,L=a[6],side=a[7],td=-L+300;
+if(p.mode=='app'){p.al+=p.v*dt;p.z=Math.max(0,(td-p.al)*.0524);
+const r=s&&rel(a,s.la,s.lo);if(r&&p.al>-L-1500&&p.al<td&&Math.abs(r.cross)<60&&Math.abs(r.along)<L&&s.alt<a[4]+30){p.mode='ga';radio(p.call+', 활주로에 항공기. 복행하세요')}
+else if(p.al>=td)p.mode='roll'}
+else if(p.mode=='roll'){p.v=Math.max(15,p.v-2.2*dt);p.al+=p.v*dt;if(p.al>L-250||p.v<=15&&p.al>0)p.mode='exit'}
+else if(p.mode=='exit'){p.cr-=side*10*dt;if(Math.abs(p.cr)>220){p.mode='app';p.al=-L-25000;p.cr=0;p.v=75}}
+else if(p.mode=='ga'){p.v=85;p.al+=p.v*dt;p.z+=8*dt;if(p.al>L+12000){p.mode='app';p.al=-L-25000}}
+else if(p.mode=='wait'){p.wait-=dt;if(p.wait<=0&&!busyBy(a)){p.mode='line';radio(p.call+', 이륙 허가')}}
+else if(p.mode=='line'){if(Math.abs(p.cr)>1)p.cr-=Math.sign(p.cr)*Math.min(Math.abs(p.cr),8*dt);else p.mode='to'}
+else if(p.mode=='to'){p.v=Math.min(110,p.v+2.4*dt);p.al+=p.v*dt;if(p.v>80)p.z+=12*dt;if(p.al>L+14000)p.mode='done'}}
+function drawAI(p){const a=p.a,h=a[3]*R,q=pt(a,p.al,p.cr),H0=5.5*AC[p.n][3],air=p.z>1;
+const yaw=p.mode=='exit'?-a[7]*Math.PI/2:p.mode=='line'&&Math.abs(p.cr)>1?-Math.sign(p.cr)*Math.PI/2:0;
+p.pl.set(C.Transforms.headingPitchRollToFixedFrame(C.Cartesian3.fromDegrees(q[1],q[0],a[4]+H0+p.z),new C.HeadingPitchRoll(h+yaw-Math.PI/2,p.mode=='app'?.04:air?.14:0,0)),!air||p.mode=='app'&&p.z<500,air?2:0,false,p.mode!='done')}
+function startTraffic(){clearAI();const a=from,L=a[6];nav=null;
+spawn(a,'app',-L-9000,0);spawn(a,'app',-L-24000,0);spawn(a,'wait',-L+30,-a[7]*110,25);
+atc={dep:true,clear:false,told:'',arr:false,land:false};radio('관제탑입니다. '+(taxi?'푸시백 후 활주로로 지상 이동하세요':'현재 위치에서 대기하세요'))}
+function traffic(dt){if(!atc)return;for(const p of ai){aiStep(p,dt);drawAI(p)}
+const tell=(k,t)=>{if(atc.told!=k){atc.told=k;radio(t)}};
+if(atc.dep){const r=rel(from,s.la,s.lo),near=Math.abs(r.cross)<95&&Math.abs(r.along)<from[6]+200;
+if(s.air){if(!atc.clear)radio('경고. 허가 없이 이륙했습니다');atc.dep=false;return}
+if(near&&!atc.clear){s.v=0;const b=busyBy(from),w=ai.find(p=>p.a==from&&p.mode=='wait');
+if(b)tell('w'+b.call,'활주로 앞 대기. '+b.call+(b.mode=='app'?' 착륙 중':' 이륙 중')+'입니다');
+else if(w&&w.wait<40){w.wait=0;tell('q'+w.call,'대기하세요. '+w.call+' 먼저 출발합니다')}
+else{atc.clear=true;radio('활주로 '+(from[10]||'').split('/')[0]+', 이륙 허가. 바람 '+$('wdir').value+'도 '+$('wind').value+'노트')}}}
+else{const d=route(to).d;
+if(!atc.arr&&d<35000){atc.arr=true;clearAI();spawn(to,'wait',-to[6]+30,-to[7]*110,5);radio('접근 관제입니다. 활주로에 정렬하세요')}
+if(atc.arr&&s.air&&d<to[6]+9000){const agl=s.alt-H-to[4];
+if(busyBy(to)){if(agl<200&&d<to[6]+3000){tell('ga','복행하세요. 활주로에 항공기가 있습니다');flags.land=flags.ap=false;$('t').value=90;ui()}else tell('cont','접근을 계속하세요. 착륙 순서 대기')}
+else if(!atc.land){atc.land=true;radio('착륙 허가')}}
+if(atc.land&&!s.air){atc.land=false;atc.arr=false;atc.dep=false;radio('착륙을 확인했습니다. 수고하셨습니다');atc=null;clearAI()}}}
+// 실제 항법시설(VOR)을 대권 경로 주변에서 골라 항로 구성
+async function loadFixes(){fixes=[];if(routeEnt){V.entities.remove(routeEnt);routeEnt=null}
+const g=new C.EllipsoidGeodesic(C.Cartographic.fromDegrees(from[2],from[1]),C.Cartographic.fromDegrees(to[2],to[1])),n=Math.floor(g.surfaceDistance/250000);
+if(n){try{const res=await fetch('https://davidmegginson.github.io/ourairports-data/navaids.csv');if(!res.ok)throw 0;
+const lines=(await res.text()).split('\n'),cells=l=>(l.match(/("[^"]*"|[^,]*)(,|$)/g)||[]).map(v=>v.replace(/,$/,'').replace(/"/g,''));
+const head=cells(lines[0].trim()),col=k=>head.indexOf(k),vor=[];
+for(const l of lines){if(!l.includes('VOR'))continue;const c=cells(l.trim());vor.push({id:c[col('ident')],p:[+c[col('latitude_deg')],+c[col('longitude_deg')]]})}
+for(let i=1;i<=n;i++){const m=g.interpolateUsingFraction(i/(n+1)),q=[m.latitude/R,m.longitude/R];let best,bd=150000;
+for(const v of vor){if(Math.abs(v.p[0]-q[0])>2)continue;const d=dm(q,v.p);if(d<bd){bd=d;best=v}}
+if(best&&!fixes.some(f=>f.id==best.id))fixes.push(best)}}catch(e){}}
+routeEnt=V.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArray([[from[1],from[2]],...fixes.map(f=>f.p),[to[1],to[2]]].flatMap(p=>[p[1],p[0]])),width:3,clampToGround:true,material:C.Color.MAGENTA.withAlpha(.7)}})}
+// 오토파일럿: 항로 → 접근 지점 → 활주로 중심선 정렬 → 자동착륙
+function buildNav(){const r=rel(to,s.la,s.lo),L=to[6],now=route(to).d;
+const w=fixes.filter(f=>{const d=dm(f.p,[to[1],to[2]]);return d<now-20000&&d>45000}).map(f=>({id:f.id,p:f.p}));
+if(r.along>-L-18000)w.push({id:'선회점',p:pt(to,-L-23000,(Math.sign(r.cross)||1)*8000)});
+w.push({id:'최종접근',p:pt(to,-L-16000,0)});nav={w,i:0}}
+const aligned=()=>{const r=rel(to,s.la,s.lo);return r.along<-to[6]-1500&&r.along>-to[6]-30000&&Math.abs(r.cross)<2000&&Math.abs(wrap(s.h-to[3]*R))<.8};
+function apStep(){if(!nav)buildNav();const q=nav.w[nav.i],last=nav.i==nav.w.length-1,d=dm([s.la,s.lo],q.p),toGo=route(to).d;
+if(d<(last?3500:4500)){if(last){flags.ap=false;flags.land=true;flags.gear=true;flags.flap=2;nav=null;ui();radio('활주로 정렬. 자동착륙으로 전환합니다');return null}nav.i++}
+const near=toGo<45000,tgt=toGo<70000?Math.min(flags.hold,to[4]+H+870):flags.hold,spd=near?stallV()*1.4:flags.spdh;
+if(near&&flags.flap<1){flags.flap=1;ui()}
+say(`A/P → ${q.id} ${(d/1852).toFixed(0)}NM`);
+return[clamp(wrap(brg([s.la,s.lo],q.p)-s.h)*1.5,-25*R,25*R),clamp((tgt-s.alt)/2000,-6*R,8*R),clamp(.45+(spd-s.v)*.05,0,1)]}
+// 조종간·조이스틱 연동: 자동비행 중에는 기체의 롤·피치 변화를 따라 움직임
+let ctl={x:0,y:0};
+function ctlStep(dt){if(!dt)return;const auto=flags.ap||flags.land,dr=(s.r-(s.pr??s.r))/dt,dp=(s.p-(s.pp??s.p))/dt;s.pr=s.r;s.pp=s.p;
+const x=auto?clamp(dr/(9*R)+s.r/(70*R)):clamp(stick.x+tiltIn.x),y=auto?clamp(dp/(2*R)):clamp(stick.y+tiltIn.y),k=Math.min(1,dt*5);
+ctl.x+=(x-ctl.x)*k;ctl.y+=(y-ctl.y)*k;$('knob').style.transform=`translate(${ctl.x*45}px,${ctl.y*45}px)`}
 // 3D 조종석(747-400, 기장석): Cesium과 별도의 WebGL 층. 단위 m, 눈 위치가 원점
 let K,scr=[],frame3=0;
 // [에어버스, 계기판색, 벽색, 화면 배율, HUD] (AC 순서)
@@ -575,7 +642,7 @@ if(K.size!=W+'x'+Hh){K.size=W+'x'+Hh;K.ren.setSize(W,Hh,false)}
 K.cam.aspect=W/Hh;K.cam.fov=V.camera.frustum.fovy/R||60;K.cam.updateProjectionMatrix();K.cam.rotation.set(orb.p,-orb.h,0);
 const h=+$('hour').value;K.hemi.intensity=h<5||h>=20?.35:h<8||h>=17?.7:.95;
 const n=AC[acN][4],thr=$('t').value/100;for(const k of[2,4])K.levers[k].forEach(o=>{o.visible=n==k;o.rotation.x=.5-thr*1.1});
-for(const y of K.yokes){y.col.rotation.x=clamp(stick.y+tiltIn.y)*.18;y.w.rotation.z=-clamp(stick.x+tiltIn.x)*.9}
+for(const y of K.yokes){y.col.rotation.x=ctl.y*.18;y.w.rotation.z=-ctl.x*(CP[acN][0]?.3:.9)}
 const wet=raining();K.wipers.forEach(o=>o.rotation.z=wet?.35+Math.abs(Math.sin(performance.now()/420))*1.15:1.5);
 if(frame3++%3==0)screens();K.ren.render(K.sc,K.cam)}
 // 비: 빗줄기와 조종석 유리의 물방울
@@ -601,5 +668,5 @@ cam.setView({destination:C.Cartesian3.fromDegrees(p[1],p[0],s.alt+4.5*AC[acN][3]
 else cam.lookAt(pos,new C.HeadingPitchRange(s.h+orb.h,orb.p,orb.d));
 $('spd').textContent=Math.round(s.v*1.944);$('alt').textContent=Math.round((s.alt-H-(route(to).d<route(from).d?to:from)[4])*3.281);
 $('hdg').textContent=Math.round(s.h/R+360)%360;$('vs').textContent=Math.round(s.vs*19.7)*10;$('dst').textContent=(route(to).d/1852).toFixed(0);drawPit();drawRain()}
-function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none')step(dt);draw();sky();sound()}requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.05,(t-(last||t))/1000);last=t;if(s){if(!s.dead&&!flags.pause&&$('start').style.display=='none'){step(dt);traffic(dt);ctlStep(dt)}draw();sky();sound()}requestAnimationFrame(loop)}
 </script></body></html>
